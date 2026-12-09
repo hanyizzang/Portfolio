@@ -86,21 +86,17 @@ export function createPlaceholderWatch() {
   const back = lathe(arc(24, (u) => [(1 - u) * R * 0.96, 0.06 * (1 - (1 - u) ** 2)]), metal, -1);
   back.position.z = -front + 0.001;
 
-  // Half-hunter lid: ring with a window, hinged at 6 o'clock. Child offset so the
-  // node origin sits on the hinge. Order YXZ + y=π mirrors the local frame so the
-  // brief's negative WATCH_CONFIG.lidOpenAngle swings the lid out towards +Z.
-  // Domed ring (window edge → rolled outer rim), bulging to local −Z = world +Z.
+  // Half-hunter lid: ring with a window, hinged at 6 o'clock (node origin on the hinge),
+  // bulging towards +Z. +X rotation (WATCH_CONFIG.lidOpenAngle) swings it down and out.
   const ring = lathe([
     ...arc(16, (u) => [R * (0.55 + 0.42 * u), 0.07 * Math.cos((u * Math.PI) / 2) + 0.02]),
     ...arc(8, (u) => [R * (0.97 + 0.03 * Math.sin((u * Math.PI) / 2)), 0.02 - 0.05 * u]).slice(1),
-  ].reverse(), metal.clone(), -1); // outer → inner so lathe normals face outwards
+  ].reverse(), metal.clone(), 1);
   ring.material.side = THREE.DoubleSide;
   ring.position.set(0, R, 0);
   const window_ = new THREE.Mesh(new THREE.CircleGeometry(R * 0.55, 64), glass.material);
   window_.position.set(0, R, 0);
   const lid = named('Lid', new THREE.Group(), ring, window_);
-  lid.rotation.order = 'YXZ';
-  lid.rotation.y = Math.PI;
   lid.position.set(0, -R, front + 0.08);
 
   const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 32), metal);
