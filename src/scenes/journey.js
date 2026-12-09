@@ -80,26 +80,33 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
 
   for (const [name, t] of Object.entries(L)) tl.addLabel(name, t);
 
+  let navigating = false;
+  const labelPs = () => Object.values(L).map((t) => t / L.end).sort((a, b) => a - b);
+  const nearestP = (p) => labelPs().reduce((a, b) => (Math.abs(b - p) < Math.abs(a - p) ? b : a));
+  let settled = 0; // progress of the label the journey last came to rest on
   const st = ScrollTrigger.create({
     trigger: scroller,
     start: 'top top',
     end: 'bottom bottom',
     animation: tl,
     scrub: reducedMotion ? true : 1,
-    // nearest label when settling slowly, next label in the scroll direction after a flick
     snap: {
+      // One gesture = one step: compare the real progress with the label we last settled on
+      // (ScrollTrigger's `value` is velocity-projected and overshoots after jumps). A flick that
+      // already passed labels stops at the first label at or beyond it — records are never skipped
+      // past the point the user actually scrolled to.
       snapTo: (value, self) => {
         if (navigating) return value; // programmatic scroll owns the position
-        const ps = Object.values(L).map((t) => t / L.end);
-        const vel = self?.getVelocity?.() ?? 0;
-        if (Math.abs(vel) < 400) return ps.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a));
-        return vel > 0 ? (ps.find((p) => p >= value - 1e-4) ?? 1) : ([...ps].reverse().find((p) => p <= value + 1e-4) ?? 0);
+        const cur = self?.progress ?? value;
+        if (Math.abs(cur - settled) < 0.003) return settled;
+        const ps = labelPs();
+        return cur > settled ? (ps.find((p) => p >= cur - 0.003) ?? 1) : ([...ps].reverse().find((p) => p <= cur + 0.003) ?? 0);
       },
+      onComplete: (self) => { settled = nearestP(self.progress); },
       duration: { min: 0.3, max: 0.9 }, delay: 0.12, ease: 'power2.inOut',
     },
   });
 
-  let navigating = false;
 
   // ---- state → scene ----
   let active = false;
@@ -182,6 +189,7 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
       const tw = st.getTween?.();
       tw?.progress?.(1);
       tl.time(L[label]);
+      settled = L[label] / L.end;
       syncState();
       apply();
       return Promise.resolve();
@@ -193,8 +201,8 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
       scrollTo: { y, autoKill: false },
       duration: reducedMotion ? 0.01 : Math.min(2.4, Math.max(0.9, dist * 0.32)),
       ease: 'power2.inOut',
-      onComplete: () => { navigating = false; resolve(); },
-      onInterrupt: () => { navigating = false; resolve(); },
+      onComplete: () => { navigating = false; settled = L[label] / L.end; resolve(); },
+      onInterrupt: () => { navigating = false; settled = nearestP(st.progress); resolve(); },
     }));
   }
 
