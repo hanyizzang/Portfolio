@@ -92,7 +92,12 @@ export function createHeadline(stage, rig, text) {
   resize(stage.size);
   document.fonts?.ready.then(draw);
 
+  // Glass is see-through: behind the lid window the room is dark, so it must not count as watch.
+  const glass = [];
+  scene.traverse((o) => { if (o.isMesh && o.material?.name === 'Glass') glass.push(o); });
+
   function renderMask() {
+    for (const g of glass) g.visible = false;
     const bgVisible = stage.backdrop.visible;
     stage.backdrop.visible = false;
     const prevBg = scene.background;
@@ -105,6 +110,7 @@ export function createHeadline(stage, rig, text) {
     scene.overrideMaterial = null;
     scene.background = prevBg;
     stage.backdrop.visible = bgVisible;
+    for (const g of glass) g.visible = true;
   }
 
   stage.onAfterRender((target) => {

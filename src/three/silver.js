@@ -94,5 +94,12 @@ export function upgradeMaterials(root, renderer) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.material = Array.isArray(o.material) ? o.material.map((m) => convert(m, o)) : convert(o.material, o);
+    // The lid window is seen against the dark room: a white body reads as a flat grey disc.
+    // Near-black body so only the reflections show, like real crystal.
+    if (o.material.name === 'Glass' && o.parent?.name === 'Lid') {
+      o.material = o.material.clone();
+      o.material.color.set(0x05060a);
+      o.material.opacity = 0.35;
+    }
   });
 }

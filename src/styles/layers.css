@@ -24,6 +24,8 @@
   padding: var(--space-4) var(--gutter);
   opacity: 0; visibility: hidden;
   transition: opacity 0.8s var(--ease-out), visibility 0.8s;
+  /* silver over the dark room, dark over the silver watch (chain, zoomed dial) */
+  mix-blend-mode: difference;
 }
 body:not([data-scene='loading']):not([data-scene='intro']):not([data-scene='fallback']) .nav { opacity: 1; visibility: visible; }
 body[data-scene='work'] .nav { opacity: 0; visibility: hidden; }
@@ -176,8 +178,14 @@ body[data-scene='loading'] .crown-hit { transform: translate(50vw, 50vh); }
     row-gap: var(--space-4);
   }
   .record-cover { grid-column: 1; grid-row: 2; height: auto; max-width: none; width: 88vw; justify-self: center; padding: 8px; }
-  .record-cover img { width: 100%; height: auto; max-height: 32vh; }
+  .record-cover { width: auto; max-width: 88vw; }
+  .record-cover img { width: auto; height: auto; max-width: calc(88vw - 16px); max-height: 30vh; }
   .record-text { grid-row: 3; }
+  /* the open lid hangs behind the text on portrait: a veil keeps the copy readable */
+  .record-layer::before {
+    content: ''; position: absolute; inset: 40% 0 0 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--color-bg-veil) 35%, var(--color-bg) 85%);
+  }
   .record-summary { display: none; }
   .record-text .rule { margin-bottom: var(--space-3); }
 }
@@ -230,6 +238,7 @@ body[data-scene='loading'] .crown-hit { transform: translate(50vw, 50vh); }
 .scroll-cue i { width: 1px; height: 36px; background: linear-gradient(var(--color-silver), transparent); transform-origin: top; animation: cue 2.4s var(--ease-in-out) infinite; }
 @keyframes cue { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
 body[data-scene='hero'] .scroll-cue { opacity: 1; }
+@media (min-width: 768px) { .scroll-cue { left: var(--gutter); transform: none; justify-items: start; } }
 
 /* Sound toggle */
 .mute {
