@@ -30,18 +30,22 @@ SEG = 96  # lathe segments
 
 R = CASE_DIAMETER / 2          # 0.025
 H = CASE_THICKNESS / 2         # 0.007
-DIAL_R = R * 0.74              # 0.0185 — leaves a wide engraved bezel (reference image)
-BEZEL_IN = DIAL_R + 0.0009     # inner edge of the ornamented bezel band
+WIN_R = 0.0118                 # half-hunter lid window radius (reference: window ~47% of the case)
+DIAL_R = WIN_R + 0.0004        # the whole dial shows through the lid window
+BEZEL_IN = DIAL_R + 0.0009     # inner edge of the ornamented case bezel (seen with the lid open)
+LID_ACANTHUS = (0.0130, 0.0197)  # raised repoussé scroll band around the window
+LID_HATCH = (0.0201, 0.0241)     # diamond crosshatch band near the rim
 BEZ = 0.0014                   # how far the bezel crown stands proud of the case front
 DIAL_Y = -H * 0.57             # dial plane, recessed behind the glass
 HAND_Y = (DIAL_Y - 0.0004, DIAL_Y - 0.0008, DIAL_Y - 0.0012)  # hour, minute, second
 HAND_SCALE = DIAL_R / 0.0205   # hand outlines below are drawn for a 20.5 mm dial
 HINGE_POS = Vector((0.0, -H - BEZ - 0.0010, -R - 0.0008))
-BULB_C = R + 0.0034            # pendant bulb centre (z)
-PENDANT_TOP = R + 0.0062
-CROWN_TOP = PENDANT_TOP + 0.0052
-BOW_C = Vector((0.0, 0.0, BULB_C + 0.0004))
-BOW_MAJOR, BOW_MINOR = 0.0090, 0.0012
+BULB_C = R + 0.0050            # squat pendant barrel centre (z); the bow's knobs enter its sides
+PENDANT_TOP = R + 0.0094
+CROWN_TOP = PENDANT_TOP + 0.0054
+BOW_KNOB_X = 0.0055            # where the knobs leave the barrel
+BOW_C = Vector((0.0, 0.0, BULB_C + 0.0058))
+BOW_MAJOR, BOW_MINOR = 0.0105, 0.0010
 LINK_A, LINK_STRAIGHT, LINK_R = 0.0019, 0.0030, 0.00062
 LINK_PITCH = 2 * LINK_A + LINK_STRAIGHT - 2 * LINK_R - 0.0002
 
@@ -312,7 +316,6 @@ def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
 
     ring(0.958, 0.964)   # minute track outer line
     ring(0.900, 0.904)   # minute track inner line
-    ring(0.548, 0.552)   # border of the guilloche centre
     for m in range(60):
         th = 2 * math.pi * m / 60
         r0, r1, w = (0.880, 0.964, 0.011) if m % 5 == 0 else (0.904, 0.958, 0.0045)
@@ -341,13 +344,10 @@ def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
                     pts.append((px, py))
                 _fill_quad(ink, pts)
             x += GLYPH_W[ch] + gap
-    # guilloche centre: fine sunburst rays crossed by a wavy "barleycorn" weave
-    rays = 0.5 + 0.5 * np.cos(theta * 144)
-    weave = 0.5 + 0.5 * np.cos(dist * 150 + 5 * np.cos(theta * 24))
-    guil = (0.55 * rays + 0.45 * weave) * (dist < 0.548)
-    # brushed sunray sheen on the chapter ring
-    sheen = (0.5 + 0.5 * np.cos(theta * 2)) * (dist >= 0.552)
-    shade = guil * -0.13 + sheen * 0.025
+    # brushed sunray finish
+    rays = np.cos(theta * 360)
+    sheen = 0.5 + 0.5 * np.cos(theta * 2)
+    shade = rays * 0.012 + sheen * 0.03
     ink = ink.reshape(size, ss, size, ss).mean(axis=(1, 3))
     shade = shade.reshape(size, ss, size, ss).mean(axis=(1, 3))
     bg = np.array([0.90, 0.905, 0.915], np.float32)[None, None, :] + shade[..., None]
@@ -372,18 +372,19 @@ def build_case(mat):
     lathe(bm, [
         (DIAL_R, -H + 0.0012), (DIAL_R + 0.0002, f - 0.0002), (DIAL_R + 0.0005, f - 0.0006),  # inner bead
         (BEZEL_IN, f - 0.0007),
-        (BEZEL_IN + 0.0012, f - BEZ * 0.9), (R - 0.0030, f - BEZ), (R - 0.0012, f - BEZ * 0.75),
+        (BEZEL_IN + 0.0020, f - BEZ * 0.9), (R - 0.0040, f - BEZ), (R - 0.0012, f - BEZ * 0.75),
         (R - 0.0002, f - BEZ * 0.25), (R + 0.0004, f + 0.0012),
         (R + 0.0006, -H * 0.3), (R + 0.0006, H * 0.3), (R + 0.0004, H - 0.0012),
         (R - 0.0006, H - 0.0003), (R - 0.0022, H + 0.0002), (R - 0.0035, H + 0.0002),
         (R - 0.0035, H - 0.0012), (DIAL_R, H - 0.0012),
     ], segments=128)
-    # pendant: neck, bulb (ornamented in the reference), collar and crown stem — all around Z
+    # pendant: neck, collar, squat barrel, upper neck — all around Z
     lathe_z(bm, [
-        (0.0026, R - 0.0006), (0.0026, R + 0.0004), (0.0034, R + 0.0010), (0.0044, BULB_C - 0.0008),
-        (0.0046, BULB_C), (0.0044, BULB_C + 0.0008), (0.0034, PENDANT_TOP - 0.0018),
-        (0.0024, PENDANT_TOP - 0.0012), (0.0028, PENDANT_TOP - 0.0008), (0.0028, PENDANT_TOP - 0.0003),
-        (0.0013, PENDANT_TOP), (0.0013, PENDANT_TOP + 0.0008),
+        (0.0026, R - 0.0006), (0.0026, R + 0.0004), (0.0033, R + 0.0006), (0.0033, R + 0.0014),
+        (0.0024, R + 0.0016), (0.0030, BULB_C - 0.0030), (0.0050, BULB_C - 0.0022),
+        (0.0058, BULB_C - 0.0010), (0.0060, BULB_C), (0.0058, BULB_C + 0.0010),
+        (0.0050, BULB_C + 0.0022), (0.0030, BULB_C + 0.0030), (0.0020, BULB_C + 0.0032),
+        (0.0020, PENDANT_TOP - 0.0004), (0.0024, PENDANT_TOP - 0.0002), (0.0024, PENDANT_TOP),
     ], 48)
     # hinge knuckles at 6 o'clock (axis X)
     rot = Matrix.Rotation(math.pi / 2, 4, "Y")
@@ -401,55 +402,68 @@ def build_back(mat):
     return ob
 
 
-def build_lid(mat):
+def build_lid(mat, glass_mat):
+    """Half-hunter lid: glass window in the centre, raised scroll band, crosshatch band, polished rim."""
     bm = bmesh.new()
     f = -H - BEZ  # the lid closes over the raised bezel
-    outer = [(R + 0.0005, f + 0.0010), (R + 0.0006, f - 0.0010), (R - 0.0010, f - 0.0030),
-             (R - 0.0050, f - 0.0045), (R - 0.0100, f - 0.0053), (R - 0.0170, f - 0.0058), (0.0, f - 0.0060)]
-    inner = [(0.0, f - 0.0052), (R - 0.0170, f - 0.0050), (R - 0.0100, f - 0.0045), (R - 0.0055, f - 0.0037),
-             (R - 0.0016, f - 0.0024), (R - 0.0001, f - 0.0006), (R - 0.0001, f + 0.0010)]
+    a0, a1 = LID_ACANTHUS
+    h0, h1 = LID_HATCH
+    outer = [(R + 0.0005, f + 0.0010), (R + 0.0006, f - 0.0008), (R - 0.0004, f - 0.0016),
+             (h1 + 0.0002, f - 0.0019), (h1, f - 0.0019), (h0, f - 0.0023),       # crosshatch band
+             (h0 - 0.0001, f - 0.0021), (a1 + 0.0001, f - 0.0021),                 # groove
+             (a1, f - 0.0024), (a1 - 0.0012, f - 0.0029), ((a0 + a1) / 2, f - 0.0032),
+             (a0 + 0.0012, f - 0.0030), (a0, f - 0.0026),                          # domed scroll band
+             (a0 - 0.0003, f - 0.0025), (WIN_R + 0.0007, f - 0.0032), (WIN_R + 0.0002, f - 0.0031),
+             (WIN_R, f - 0.0027)]                                                  # window bead
+    inner = [(WIN_R, f - 0.0020), (WIN_R + 0.0012, f - 0.0018), (0.020, f - 0.0014),
+             (R - 0.0016, f - 0.0010), (R - 0.0001, f - 0.0004), (R - 0.0001, f + 0.0010)]
     lathe(bm, outer + inner, segments=128)
     # hinge knuckle on the lid (between the case knuckles)
     rot = Matrix.Rotation(math.pi / 2, 4, "Y")
     cylinder(bm, 0.0011, -0.0024, 0.0024, 16, matrix=Matrix.Translation(HINGE_POS) @ rot)
     # thumb catch at 12 o'clock
     cylinder(bm, 0.0011, R - 0.0002, R + 0.0014, 16, matrix=Matrix.Translation((0, f - 0.0008, 0)))
+    # window glass (material slot 1)
+    before = set(bm.faces)
+    lathe(bm, [(0.0, f - 0.0030), (WIN_R + 0.0002, f - 0.0029), (WIN_R + 0.0002, f - 0.0025),
+               (0.0, f - 0.0026)], segments=64)
+    for face in bm.faces:
+        if face not in before:
+            face.material_index = 1
     bmesh.ops.translate(bm, verts=bm.verts, vec=-HINGE_POS)
     ob = new_object("Lid", bm, location=HINGE_POS, smooth_angle=35, material=mat)
-    me = ob.data
-    uv = me.uv_layers.new(name="UVMap")
-    for loop in me.loops:
-        co = me.vertices[loop.vertex_index].co + HINGE_POS
+    ob.data.materials.append(glass_mat)
+    uv = ob.data.uv_layers.new(name="UVMap")
+    for loop in ob.data.loops:
+        co = ob.data.vertices[loop.vertex_index].co + HINGE_POS
         uv.data[loop.index].uv = (0.5 + co.x / (2 * R), 0.5 + co.z / (2 * R))
     return ob
 
 
 def build_crown(mat):
-    """Melon-shaped, deeply ribbed crown like the reference."""
+    """Fluted cylindrical crown with a domed top and a small button (reference)."""
     bm = bmesh.new()
-    z0 = PENDANT_TOP + 0.0006
-    hgt = CROWN_TOP - z0
-    prof = [(0.0016, z0), (0.0026, z0 + hgt * 0.12)]
-    for k in range(1, 8):
-        t = k / 8
-        prof.append((0.0026 + 0.0012 * math.sin(math.pi * t), z0 + hgt * (0.12 + 0.70 * t)))
-    prof += [(0.0022, z0 + hgt * 0.90), (0.0012, z0 + hgt * 0.97), (0.0004, CROWN_TOP)]
-    lathe_z(bm, prof, 96, modulate=lambda a: 1.0 - 0.10 * abs(math.cos(a * 12)))
+    z0 = PENDANT_TOP
+    lathe_z(bm, [(0.0018, z0), (0.0030, z0 + 0.0004), (0.0034, z0 + 0.0009), (0.0035, z0 + 0.0026),
+                 (0.0034, z0 + 0.0040), (0.0028, z0 + 0.0046), (0.0016, z0 + 0.0050),
+                 (0.0009, z0 + 0.0050), (0.0009, CROWN_TOP - 0.0002), (0.0006, CROWN_TOP)],
+            96, modulate=lambda a: 1.0 - 0.09 * abs(math.cos(a * 10)))
     return new_object("Crown", bm, smooth_angle=60, material=mat)
 
 
 def build_bow(mat):
-    """Horseshoe bow over the crown, ending in two balls pinned to the pendant bulb."""
+    """Large thin round bow whose ends turn into knobs entering the sides of the pendant barrel."""
     bm = bmesh.new()
-    a0, a1, steps = math.radians(-12), math.radians(192), 48
+    a0 = -math.asin((BOW_C.z - BULB_C) / BOW_MAJOR)
+    a1, steps = math.pi - a0, 64
     path = [BOW_C + Vector((BOW_MAJOR * math.cos(a0 + (a1 - a0) * i / steps), 0,
                             BOW_MAJOR * math.sin(a0 + (a1 - a0) * i / steps))) for i in range(steps + 1)]
     torus_along(bm, path, BOW_MINOR, 12, closed=False)
     for end in (path[0], path[-1]):
-        ball(bm, end, 0.0019)
-        side = 1 if end.x > 0 else -1  # pin from the ball into the bulb (axis X)
-        cylinder(bm, 0.0007, 0.0, abs(end.x) - 0.0035, 12,
-                 matrix=Matrix.Translation((side * 0.0035, 0, end.z)) @ Matrix.Rotation(side * math.pi / 2, 4, "Y"))
+        side = 1 if end.x > 0 else -1
+        ball(bm, end, 0.0016)
+        cylinder(bm, 0.0013, 0.0, abs(end.x) - BOW_KNOB_X, 20,
+                 matrix=Matrix.Translation((side * BOW_KNOB_X, 0, end.z)) @ Matrix.Rotation(side * math.pi / 2, 4, "Y"))
     return new_object("Bow", bm, smooth_angle=60, material=mat)
 
 
@@ -546,68 +560,93 @@ def build_glass(mat):
 
 
 # ---------------------------------------------------------------- ornament (Step 4)
-def height_to_normal(path, strength=6.0):
-    """Heightmap (white = raised) -> tangent-space normal map image, tiled horizontally."""
-    src = bpy.data.images.load(path, check_existing=True)
-    w, h = src.size
-    px = np.array(src.pixels[:], np.float32).reshape(h, w, src.channels)[..., :3].mean(axis=2)
-    for _ in range(3):  # soften generator noise so the relief reads as smooth repoussé
-        px = sum(np.roll(np.roll(px, dy, 0), dx, 1) for dy in (-2, 0, 2) for dx in (-2, 0, 2)) / 9
-    dx = (np.roll(px, -1, axis=1) - np.roll(px, 1, axis=1)) * 0.5
-    dy = (np.roll(px, -1, axis=0) - np.roll(px, 1, axis=0)) * 0.5
-    n = np.stack([-dx * strength, -dy * strength, np.ones_like(px)], axis=2)
+def normal_image(height, name, strength):
+    """Tangent-space normal map from a tiling height field (white = raised)."""
+    h, w = height.shape
+    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
+    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.5
+    n = np.stack([-dx * strength, -dy * strength, np.ones_like(height)], axis=2)
     n /= np.linalg.norm(n, axis=2, keepdims=True)
-    rgba = np.concatenate([n * 0.5 + 0.5, np.ones((h, w, 1), np.float32)], axis=2)
-    img = bpy.data.images.new("OrnamentNormal", w, h, alpha=False)
+    rgba = np.concatenate([n * 0.5 + 0.5, np.ones((h, w, 1))], axis=2).astype(np.float32)
+    img = bpy.data.images.new(name, w, h, alpha=False)
     img.colorspace_settings.name = "Non-Color"
     img.pixels.foreach_set(rgba.ravel())
-    img.filepath_raw = os.path.join(OUT_DIR, "textures", "ornament-normal.png")
+    img.filepath_raw = os.path.join(OUT_DIR, "textures", name + ".png")
     img.file_format = "PNG"
     img.save()
     img.pack()
     return img
 
 
+def acanthus_normal(path):
+    src = bpy.data.images.load(path, check_existing=True)
+    w, h = src.size
+    px = np.array(src.pixels[:], np.float32).reshape(h, w, src.channels)[..., :3].mean(axis=2)
+    for _ in range(3):  # soften generator noise so the relief reads as smooth repoussé
+        px = sum(np.roll(np.roll(px, dy, 0), dx, 1) for dy in (-2, 0, 2) for dx in (-2, 0, 2)) / 9
+    return normal_image(px, "ornament-normal", 6.0)
+
+
+def hatch_normal(w=1024, h=256, per_tile=12):
+    """Diamond crosshatch (engine-turned) grooves; tiles in both directions."""
+    y, x = np.mgrid[0:h, 0:w].astype(np.float64)
+    pitch = w / per_tile  # h is a multiple of the pitch, so the pattern tiles vertically too
+    lines = []
+    for d in ((x + y) / pitch, (x - y) / pitch):
+        frac = d % 1.0
+        lines.append(np.exp(-(np.minimum(frac, 1 - frac) / 0.07) ** 2))
+    height = 1.0 - np.maximum(*lines)
+    return normal_image(height, "hatch-normal", 3.0)
+
+
+def _band_uv(me, uv, poly, off, r0, r1, repeats, phase=0.0, axial=False):
+    cos = [me.vertices[me.loops[li].vertex_index].co + off for li in poly.loop_indices]
+    angs = [(math.atan2(co.x, co.z) / (2 * math.pi)) % 1.0 for co in cos]
+    if max(angs) - min(angs) > 0.5:  # polygon straddles the seam: unwrap
+        angs = [a + 1.0 if a < 0.5 else a for a in angs]
+    for li, co, ang in zip(poly.loop_indices, cos, angs):
+        v = 0.5 + co.y / (1.6 * H) if axial else (math.hypot(co.x, co.z) - r0) / (r1 - r0)
+        uv.data[li].uv = (ang * repeats + phase, v)
+
+
 def apply_ornament(case, lid, silver_rgb):
-    """Ornament normal map on the case bezel side band and the lid face (no extra geometry)."""
+    """Acanthus (approved heightmap) + crosshatch as normal maps; no extra geometry."""
     if not os.path.exists(ORNAMENT):
         print("ornament: no heightmap yet, skipped")
         return
-    nimg = height_to_normal(ORNAMENT)
-    mat = material("SilverOrnament", silver_rgb, 1.0, 0.22, normal_image=nimg)
-    band_in = R * 0.22  # lid: ornament from a small plain medallion out to the rim
-    for ob, repeats in ((case, 12), (lid, 6)):
+    acanthus = material("SilverOrnament", silver_rgb, 1.0, 0.22, normal_image=acanthus_normal(ORNAMENT))
+    hatch = material("SilverHatch", silver_rgb, 1.0, 0.26, normal_image=hatch_normal())
+    for ob in (case, lid):
         me = ob.data
-        idx = len(me.materials)
-        me.materials.append(mat)
+        ia = len(me.materials)
+        me.materials.append(acanthus)
+        ih = len(me.materials)
+        if ob is lid:
+            me.materials.append(hatch)
         uv = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
-        off = ob.matrix_world.translation
-        for p in me.polygons:
-            centre = p.center + off
-            radial = math.hypot(centre.x, centre.z)
-            if ob is case:  # front bezel band (radial mapping) or the side band (axial mapping)
-                front = BEZEL_IN < radial < R + 0.0001 and p.normal.y < -0.35
-                side = radial > R - 0.0002 and abs(centre.y) < H * 0.8 and abs(p.normal.y) < 0.35
-                use = front or side
-            else:
-                use = radial > band_in and p.normal.y < -0.3
-            if not use:
+        off = ob.location.copy()  # matrix_world is not evaluated yet for new objects
+        for poly in me.polygons:
+            if poly.material_index != 0:  # keep glass
                 continue
-            p.material_index = idx
-            cos = [me.vertices[me.loops[li].vertex_index].co + off for li in p.loop_indices]
-            angs = [(math.atan2(co.x, co.z) / (2 * math.pi)) % 1.0 for co in cos]
-            if max(angs) - min(angs) > 0.5:  # polygon straddles the seam: unwrap
-                angs = [a + 1.0 if a < 0.5 else a for a in angs]
-            for li, co, ang in zip(p.loop_indices, cos, angs):
-                if ob is case and side:
-                    v = 0.5 + co.y / (1.6 * H)
-                    uv.data[li].uv = (ang * repeats, v)
-                elif ob is case:
-                    v = (math.hypot(co.x, co.z) - BEZEL_IN) / (R - BEZEL_IN)
-                    uv.data[li].uv = (ang * 9, v)
+            c = poly.center + off
+            r, ny = math.hypot(c.x, c.z), poly.normal.y
+            if ob is case:
+                if BEZEL_IN < r < R + 0.0001 and ny < -0.35:  # front bezel (lid open view)
+                    _band_uv(me, uv, poly, off, BEZEL_IN, R, 7, 0.5)
+                elif R - 0.0002 < r < R + 0.0015 and abs(c.y) < H * 0.8 and abs(ny) < 0.35:  # side band
+                    _band_uv(me, uv, poly, off, 0, 1, 12, axial=True)
                 else:
-                    v = (math.hypot(co.x, co.z) - band_in) / (R - band_in)
-                    uv.data[li].uv = (ang * repeats, v)
+                    continue
+                poly.material_index = ia
+            else:
+                if ny > -0.3:
+                    continue
+                if LID_ACANTHUS[0] < r < LID_ACANTHUS[1]:  # 4 repeats: fleurons at XII, III, VI, IX
+                    _band_uv(me, uv, poly, off, *LID_ACANTHUS, 4, 0.5)
+                    poly.material_index = ia
+                elif LID_HATCH[0] < r < LID_HATCH[1]:
+                    _band_uv(me, uv, poly, off, *LID_HATCH, 16)
+                    poly.material_index = ih
         print("ornament applied to", ob.name)
 
 
@@ -623,7 +662,7 @@ def build():
 
     case = build_case(silver)
     back = build_back(silver)
-    lid = build_lid(silver)
+    lid = build_lid(silver, glass)
     crown = build_crown(silver)
     bow = build_bow(silver)
     chain, top = build_chain(silver)
