@@ -30,11 +30,11 @@ SEG = 96  # lathe segments
 
 R = CASE_DIAMETER / 2          # 0.025
 H = CASE_THICKNESS / 2         # 0.007
-WIN_R = 0.0118                 # half-hunter lid window radius (reference: window ~47% of the case)
-DIAL_R = WIN_R + 0.0004        # the whole dial shows through the lid window
+DIAL_R = R * 0.80              # 0.0200 — large dial under the lid, narrow engraved bezel (reference)
+WIN_R = 0.0110                 # lid window = the dial's guilloche centre (0.548 * DIAL_R)
 BEZEL_IN = DIAL_R + 0.0009     # inner edge of the ornamented case bezel (seen with the lid open)
-LID_ACANTHUS = (0.0130, 0.0197)  # raised repoussé scroll band around the window
-LID_HATCH = (0.0201, 0.0241)     # diamond crosshatch band near the rim
+LID_CHAPTER = (0.0112, 0.0199)  # engraved Roman chapter ring with beaded borders
+LID_ACANTHUS = (0.0199, 0.0242)  # repoussé scroll band near the rim
 BEZ = 0.0014                   # how far the bezel crown stands proud of the case front
 DIAL_Y = -H * 0.57             # dial plane, recessed behind the glass
 HAND_Y = (DIAL_Y - 0.0004, DIAL_Y - 0.0008, DIAL_Y - 0.0012)  # hour, minute, second
@@ -302,6 +302,55 @@ def glyph_quads(ch, x):
 ROMAN = ["XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI"]  # watchmaker's IIII
 
 
+def draw_numerals(ink, c, r_base, glyph_h, gap=0.05):
+    """Radial serif Roman numerals (glyph up = outward), pixel units."""
+    for hour, text in enumerate(ROMAN):
+        th = 2 * math.pi * hour / 12
+        rx, ry = math.sin(th), math.cos(th)     # radial (glyph up)
+        tx, ty = math.cos(th), -math.sin(th)    # tangential (glyph right)
+        total = sum(GLYPH_W[ch] for ch in text) + gap * (len(text) - 1)
+        x = -total / 2
+        for ch in text:
+            for quad in glyph_quads(ch, x):
+                _fill_quad(ink, [(c + rx * (r_base + gy * glyph_h) + tx * gx * glyph_h,
+                                  c + ry * (r_base + gy * glyph_h) + ty * gx * glyph_h) for gx, gy in quad])
+            x += GLYPH_W[ch] + gap
+
+
+def build_lid_chapter_images(size=2048, ss=2):
+    """Lid front: engraved numerals + beaded rings. Returns (base colour, normal) spanning the lid (2R)."""
+    n = size * ss
+    c, rad = n / 2, n / 2  # rad = R in pixels
+    yy, xx = np.mgrid[0:n, 0:n] + 0.5
+    dist = np.hypot(xx - c, yy - c) / rad * R   # metres
+    theta = np.arctan2(xx - c, yy - c)
+    ink = np.zeros((n, n), np.float32)
+    mid = (LID_CHAPTER[0] + 0.0006 + LID_CHAPTER[1] - 0.0008) / 2
+    glyph_h = 0.0031 / R * rad
+    draw_numerals(ink, c, mid / R * rad - glyph_h / 2, glyph_h, gap=0.08)
+    beads = np.zeros((n, n), np.float32)
+    for r_b, count in ((LID_CHAPTER[0] + 0.0004, 96), (LID_CHAPTER[1] - 0.0004, 160)):
+        pitch = 2 * math.pi / count
+        dth = (theta + math.pi) % pitch - pitch / 2
+        d = np.hypot(dist - r_b, dth * r_b) / 0.00026
+        np.maximum(beads, np.clip(1 - d * d, 0, 1) ** 0.5, out=beads)
+    ink = ink.reshape(size, ss, size, ss).mean(axis=(1, 3))
+    beads = beads.reshape(size, ss, size, ss).mean(axis=(1, 3))
+    th = theta.reshape(size, ss, size, ss)[:, 0, :, 0]
+    shade = 0.03 * np.cos(th * 2) + 0.01 * np.cos(th * 360)  # brushed sunray
+    base = np.array([0.80, 0.81, 0.84], np.float32)[None, None, :] + shade[..., None]
+    rgb = base * (1 - 0.6 * ink[..., None])  # engraved: shaded groove, not ink
+    rgba = np.concatenate([np.clip(rgb, 0, 1), np.ones((size, size, 1))], axis=2).astype(np.float32)
+    col = bpy.data.images.new("LidChapterTex", size, size, alpha=False)
+    col.pixels.foreach_set(rgba.ravel())
+    col.filepath_raw = os.path.join(OUT_DIR, "textures", "lid-chapter.png")
+    col.file_format = "PNG"
+    col.save()
+    col.pack()
+    nrm = normal_image(beads * 1.2 - ink * 0.8, "lid-chapter-normal", 6.0)
+    return col, nrm
+
+
 def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
     n = size * ss
     ink = np.zeros((n, n), np.float32)
@@ -316,6 +365,7 @@ def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
 
     ring(0.958, 0.964)   # minute track outer line
     ring(0.900, 0.904)   # minute track inner line
+    ring(0.548, 0.552)   # border of the guilloche centre
     for m in range(60):
         th = 2 * math.pi * m / 60
         r0, r1, w = (0.880, 0.964, 0.011) if m % 5 == 0 else (0.904, 0.958, 0.0045)
@@ -326,28 +376,14 @@ def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
         hw = w * rad / 2
         _fill_quad(ink, [(p0[0] - tx * hw, p0[1] - ty * hw), (p1[0] - tx * hw, p1[1] - ty * hw),
                          (p1[0] + tx * hw, p1[1] + ty * hw), (p0[0] + tx * hw, p0[1] + ty * hw)])
-    glyph_h = 0.165 * rad
-    r_base = 0.665 * rad
-    for hour, text in enumerate(ROMAN):
-        th = 2 * math.pi * hour / 12
-        rx, ry = math.sin(th), math.cos(th)     # radial (glyph up)
-        tx, ty = math.cos(th), -math.sin(th)    # tangential (glyph right)
-        gap = 0.05
-        total = sum(GLYPH_W[ch] for ch in text) + gap * (len(text) - 1)
-        x = -total / 2
-        for ch in text:
-            for quad in glyph_quads(ch, x):
-                pts = []
-                for gx, gy in quad:
-                    px = c + rx * (r_base + gy * glyph_h) + tx * gx * glyph_h
-                    py = c + ry * (r_base + gy * glyph_h) + ty * gx * glyph_h
-                    pts.append((px, py))
-                _fill_quad(ink, pts)
-            x += GLYPH_W[ch] + gap
-    # brushed sunray finish
-    rays = np.cos(theta * 360)
-    sheen = 0.5 + 0.5 * np.cos(theta * 2)
-    shade = rays * 0.012 + sheen * 0.03
+    draw_numerals(ink, c, 0.665 * rad, 0.165 * rad)
+    # guilloche centre: fine sunburst rays crossed by a wavy "barleycorn" weave
+    rays = 0.5 + 0.5 * np.cos(theta * 144)
+    weave = 0.5 + 0.5 * np.cos(dist * 150 + 5 * np.cos(theta * 24))
+    guil = (0.55 * rays + 0.45 * weave) * (dist < 0.548)
+    # brushed sunray sheen on the chapter ring
+    sheen = (0.5 + 0.5 * np.cos(theta * 2)) * (dist >= 0.552)
+    shade = guil * -0.13 + sheen * 0.025
     ink = ink.reshape(size, ss, size, ss).mean(axis=(1, 3))
     shade = shade.reshape(size, ss, size, ss).mean(axis=(1, 3))
     bg = np.array([0.90, 0.905, 0.915], np.float32)[None, None, :] + shade[..., None]
@@ -402,19 +438,17 @@ def build_back(mat):
     return ob
 
 
-def build_lid(mat, glass_mat):
-    """Half-hunter lid: glass window in the centre, raised scroll band, crosshatch band, polished rim."""
+def build_lid(mat, glass_mat, chapter_mat):
+    """Half-hunter lid: glass window in the centre, engraved Roman chapter ring, scroll band, polished rim."""
     bm = bmesh.new()
     f = -H - BEZ  # the lid closes over the raised bezel
+    c0, c1 = LID_CHAPTER
     a0, a1 = LID_ACANTHUS
-    h0, h1 = LID_HATCH
     outer = [(R + 0.0005, f + 0.0010), (R + 0.0006, f - 0.0008), (R - 0.0004, f - 0.0016),
-             (h1 + 0.0002, f - 0.0019), (h1, f - 0.0019), (h0, f - 0.0023),       # crosshatch band
-             (h0 - 0.0001, f - 0.0021), (a1 + 0.0001, f - 0.0021),                 # groove
-             (a1, f - 0.0024), (a1 - 0.0012, f - 0.0029), ((a0 + a1) / 2, f - 0.0032),
-             (a0 + 0.0012, f - 0.0030), (a0, f - 0.0026),                          # domed scroll band
-             (a0 - 0.0003, f - 0.0025), (WIN_R + 0.0007, f - 0.0032), (WIN_R + 0.0002, f - 0.0031),
-             (WIN_R, f - 0.0027)]                                                  # window bead
+             (a1, f - 0.0018), ((a0 + a1) / 2, f - 0.0026), (a0 + 0.0002, f - 0.0023),  # domed scroll band
+             (a0, f - 0.0022), (c1, f - 0.0023),                                         # step
+             (c0, f - 0.0028),                                                           # chapter ring
+             (c0 - 0.0001, f - 0.0029), (WIN_R + 0.0004, f - 0.0031), (WIN_R, f - 0.0028)]  # window bead
     inner = [(WIN_R, f - 0.0020), (WIN_R + 0.0012, f - 0.0018), (0.020, f - 0.0014),
              (R - 0.0016, f - 0.0010), (R - 0.0001, f - 0.0004), (R - 0.0001, f + 0.0010)]
     lathe(bm, outer + inner, segments=128)
@@ -433,6 +467,11 @@ def build_lid(mat, glass_mat):
     bmesh.ops.translate(bm, verts=bm.verts, vec=-HINGE_POS)
     ob = new_object("Lid", bm, location=HINGE_POS, smooth_angle=35, material=mat)
     ob.data.materials.append(glass_mat)
+    ob.data.materials.append(chapter_mat)
+    for poly in ob.data.polygons:  # engraved chapter ring (slot 2)
+        cc = poly.center + HINGE_POS
+        if poly.material_index == 0 and poly.normal.y < -0.3 and WIN_R < math.hypot(cc.x, cc.z) < LID_CHAPTER[1]:
+            poly.material_index = 2
     uv = ob.data.uv_layers.new(name="UVMap")
     for loop in ob.data.loops:
         co = ob.data.vertices[loop.vertex_index].co + HINGE_POS
@@ -461,9 +500,10 @@ def build_bow(mat):
     torus_along(bm, path, BOW_MINOR, 12, closed=False)
     for end in (path[0], path[-1]):
         side = 1 if end.x > 0 else -1
-        ball(bm, end, 0.0016)
-        cylinder(bm, 0.0013, 0.0, abs(end.x) - BOW_KNOB_X, 20,
-                 matrix=Matrix.Translation((side * BOW_KNOB_X, 0, end.z)) @ Matrix.Rotation(side * math.pi / 2, 4, "Y"))
+        half = (abs(end.x) - BOW_KNOB_X) / 2 + 0.0009
+        knob = Matrix.Translation((side * (BOW_KNOB_X + abs(end.x)) / 2, 0, end.z)) @ \
+            Matrix.Diagonal((half, 0.0016, 0.0016, 1.0))
+        bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=1.0, matrix=knob)
     return new_object("Bow", bm, smooth_angle=60, material=mat)
 
 
@@ -587,18 +627,6 @@ def acanthus_normal(path):
     return normal_image(px, "ornament-normal", 6.0)
 
 
-def hatch_normal(w=1024, h=256, per_tile=12):
-    """Diamond crosshatch (engine-turned) grooves; tiles in both directions."""
-    y, x = np.mgrid[0:h, 0:w].astype(np.float64)
-    pitch = w / per_tile  # h is a multiple of the pitch, so the pattern tiles vertically too
-    lines = []
-    for d in ((x + y) / pitch, (x - y) / pitch):
-        frac = d % 1.0
-        lines.append(np.exp(-(np.minimum(frac, 1 - frac) / 0.07) ** 2))
-    height = 1.0 - np.maximum(*lines)
-    return normal_image(height, "hatch-normal", 3.0)
-
-
 def _band_uv(me, uv, poly, off, r0, r1, repeats, phase=0.0, axial=False):
     cos = [me.vertices[me.loops[li].vertex_index].co + off for li in poly.loop_indices]
     angs = [(math.atan2(co.x, co.z) / (2 * math.pi)) % 1.0 for co in cos]
@@ -610,29 +638,25 @@ def _band_uv(me, uv, poly, off, r0, r1, repeats, phase=0.0, axial=False):
 
 
 def apply_ornament(case, lid, silver_rgb):
-    """Acanthus (approved heightmap) + crosshatch as normal maps; no extra geometry."""
+    """Acanthus (approved heightmap) as a normal map; no extra geometry."""
     if not os.path.exists(ORNAMENT):
         print("ornament: no heightmap yet, skipped")
         return
     acanthus = material("SilverOrnament", silver_rgb, 1.0, 0.22, normal_image=acanthus_normal(ORNAMENT))
-    hatch = material("SilverHatch", silver_rgb, 1.0, 0.26, normal_image=hatch_normal())
     for ob in (case, lid):
         me = ob.data
         ia = len(me.materials)
         me.materials.append(acanthus)
-        ih = len(me.materials)
-        if ob is lid:
-            me.materials.append(hatch)
         uv = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
         off = ob.location.copy()  # matrix_world is not evaluated yet for new objects
         for poly in me.polygons:
-            if poly.material_index != 0:  # keep glass
+            if poly.material_index != 0:  # keep glass / chapter ring
                 continue
             c = poly.center + off
             r, ny = math.hypot(c.x, c.z), poly.normal.y
             if ob is case:
                 if BEZEL_IN < r < R + 0.0001 and ny < -0.35:  # front bezel (lid open view)
-                    _band_uv(me, uv, poly, off, BEZEL_IN, R, 7, 0.5)
+                    _band_uv(me, uv, poly, off, BEZEL_IN, R, 10, 0.5)
                 elif R - 0.0002 < r < R + 0.0015 and abs(c.y) < H * 0.8 and abs(ny) < 0.35:  # side band
                     _band_uv(me, uv, poly, off, 0, 1, 12, axial=True)
                 else:
@@ -641,12 +665,9 @@ def apply_ornament(case, lid, silver_rgb):
             else:
                 if ny > -0.3:
                     continue
-                if LID_ACANTHUS[0] < r < LID_ACANTHUS[1]:  # 4 repeats: fleurons at XII, III, VI, IX
-                    _band_uv(me, uv, poly, off, *LID_ACANTHUS, 4, 0.5)
+                if LID_ACANTHUS[0] < r < LID_ACANTHUS[1]:
+                    _band_uv(me, uv, poly, off, *LID_ACANTHUS, 8, 0.5)
                     poly.material_index = ia
-                elif LID_HATCH[0] < r < LID_HATCH[1]:
-                    _band_uv(me, uv, poly, off, *LID_HATCH, 16)
-                    poly.material_index = ih
         print("ornament applied to", ob.name)
 
 
@@ -662,7 +683,9 @@ def build():
 
     case = build_case(silver)
     back = build_back(silver)
-    lid = build_lid(silver, glass)
+    chap_col, chap_nrm = build_lid_chapter_images()
+    chapter = material("LidChapter", (1, 1, 1), 1.0, 0.34, image=chap_col, normal_image=chap_nrm)
+    lid = build_lid(silver, glass, chapter)
     crown = build_crown(silver)
     bow = build_bow(silver)
     chain, top = build_chain(silver)
