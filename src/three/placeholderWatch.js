@@ -8,11 +8,15 @@ const L = 4; // pivot to case centre
 
 const silver = () => new THREE.MeshStandardMaterial({ color: 0xd8dbe2, metalness: 1, roughness: 0.25 });
 
-function disc(r, depth, mat, segs = 96) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, depth, segs), mat);
-  m.rotation.x = Math.PI / 2; // cylinder axis Y → Z
+// Lathe profile [radius, depth] pairs (normal = (dy, −dx): order sets the facing); dir = +1 bulges towards +Z, −1 towards −Z.
+function lathe(points, mat, dir = 1) {
+  const g = new THREE.LatheGeometry(points.map(([r, z]) => new THREE.Vector2(r, z)), 128);
+  const m = new THREE.Mesh(g, mat);
+  m.rotation.x = dir * Math.PI / 2; // lathe axis Y → ±Z
   return m;
 }
+
+const arc = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 
 function named(name, obj, ...children) {
   obj.name = name;
@@ -78,14 +82,18 @@ export function createPlaceholderWatch() {
   glass.rotation.x = Math.PI / 2; // dome cap faces +Z
   glass.position.z = front - R * 2.2 * Math.cos(Math.asin(0.92 / 2.2)) + 0.06;
 
-  const back = disc(R * 0.96, 0.04, metal);
-  back.position.z = -front - 0.02;
+  // Slightly domed back: curvature spreads the studio highlights.
+  const back = lathe(arc(24, (u) => [(1 - u) * R * 0.96, 0.06 * (1 - (1 - u) ** 2)]), metal, -1);
+  back.position.z = -front + 0.001;
 
   // Half-hunter lid: ring with a window, hinged at 6 o'clock. Child offset so the
   // node origin sits on the hinge. Order YXZ + y=π mirrors the local frame so the
   // brief's negative WATCH_CONFIG.lidOpenAngle swings the lid out towards +Z.
-  const ring = new THREE.Mesh(new THREE.RingGeometry(R * 0.55, R * 1.0, 96), metal);
-  ring.material = metal.clone();
+  // Domed ring (window edge → rolled outer rim), bulging to local −Z = world +Z.
+  const ring = lathe([
+    ...arc(16, (u) => [R * (0.55 + 0.42 * u), 0.07 * Math.cos((u * Math.PI) / 2) + 0.02]),
+    ...arc(8, (u) => [R * (0.97 + 0.03 * Math.sin((u * Math.PI) / 2)), 0.02 - 0.05 * u]).slice(1),
+  ].reverse(), metal.clone(), -1); // outer → inner so lathe normals face outwards
   ring.material.side = THREE.DoubleSide;
   ring.position.set(0, R, 0);
   const window_ = new THREE.Mesh(new THREE.CircleGeometry(R * 0.55, 64), glass.material);
@@ -111,7 +119,11 @@ export function createPlaceholderWatch() {
   chain.name = 'Chain';
   chain.position.y = R + 0.67 + chainLen / 2;
 
-  const caseMesh = disc(R, T, metal);
+  // Case band with a rounded rim profile (front and back covered by dial/back).
+  const caseMesh = lathe(arc(32, (u) => {
+    const a = Math.PI * (u - 0.5);
+    return [R * 0.86 + R * 0.14 * Math.cos(a), (T / 2) * Math.sin(a)];
+  }), metal);
   caseMesh.name = 'Case';
 
   const body = new THREE.Group();

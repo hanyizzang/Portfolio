@@ -63,14 +63,16 @@ export function createStage(canvas) {
   }
 
   function resize() {
-    size.w = window.innerWidth;
-    size.h = window.innerHeight;
+    size.w = canvas.clientWidth || window.innerWidth;
+    size.h = canvas.clientHeight || window.innerHeight;
+    if (!size.w || !size.h) return;
     camera.aspect = size.w / size.h;
     camera.updateProjectionMatrix();
     renderer.setSize(size.w, size.h, false);
     for (const cb of resizeCbs) cb(size);
   }
-  window.addEventListener('resize', resize);
+  // Observe the canvas itself: also catches viewport emulation and layout changes.
+  new ResizeObserver(resize).observe(canvas);
   resize();
   setTier(pickTier({
     dpr: window.devicePixelRatio || 1,
