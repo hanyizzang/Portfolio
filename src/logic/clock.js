@@ -16,3 +16,27 @@ export function hourSlots(n) {
 export function angleForHour(h) {
   return ((h % 12) / 12) * TAU;
 }
+
+// Hands scripted from an hour angle: the minute hand turns 12× as fast, as in a real
+// movement, so it lands on XII at every whole hour.
+export function scriptedHands(hour, second) {
+  return { hour, minute: hour * 12, second };
+}
+
+export function mixHands(a, b, t, out = {}) {
+  out.hour = a.hour + (b.hour - a.hour) * t;
+  out.minute = a.minute + (b.minute - a.minute) * t;
+  out.second = a.second + (b.second - a.second) * t;
+  return out;
+}
+
+export function normalizeAngle(a) {
+  const r = ((a % TAU) + TAU) % TAU;
+  return TAU - r < 1e-6 ? 0 : r;
+}
+
+// 18 000 bph: the seconds hand steps five times a second instead of gliding.
+export function beatSecond(second, bps = 5) {
+  const step = TAU / 60 / bps;
+  return Math.floor(second / step + 1e-9) * step;
+}
