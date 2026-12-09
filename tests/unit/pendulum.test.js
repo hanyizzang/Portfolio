@@ -11,6 +11,10 @@ test('huge dt is clamped', () => {
   stepPendulum(p, 5);
   expect(Math.abs(p.theta)).toBeLessThanOrEqual(0.45 + 1e-6);
   expect(Number.isFinite(p.omega)).toBe(true);
+  const ref = createPendulum();
+  stepPendulum(ref, 1 / 30);
+  expect(p.theta).toBeCloseTo(ref.theta, 12);
+  expect(p.omega).toBeCloseTo(ref.omega, 12);
 });
 test('nudge adds swing', () => {
   const p = run(createPendulum(), 120);

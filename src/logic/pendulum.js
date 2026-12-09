@@ -10,7 +10,7 @@ export function createPendulum({ theta0 = 0.45, length = 1.2, damping = 0.35, fl
 export function stepPendulum(p, dt) {
   const { length, damping, floor } = p.params;
   const k = G / length;
-  const total = Math.min(Math.max(dt, 0), MAX_DT);
+  const total = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), MAX_DT) : 0;
   const n = Math.max(1, Math.ceil(total / SUBSTEP));
   const h = total / n;
   const minOmega = Math.sqrt(2 * k * (1 - Math.cos(floor)));
