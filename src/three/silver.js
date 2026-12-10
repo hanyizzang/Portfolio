@@ -58,7 +58,7 @@ export function upgradeMaterials(root, renderer) {
           metalness: 1,
           roughness: m.name === 'Silver' ? 0.17 : 0.26, // engraved areas a touch softer: no sparkle aliasing
           roughnessMap: hasUv ? scratches : null,
-          envMapIntensity: 1.25,
+          envMapIntensity: 1.45,
           side: THREE.DoubleSide, // lid and case shells are open meshes
         });
         if (m.map) out.color.copy(SILVER);
