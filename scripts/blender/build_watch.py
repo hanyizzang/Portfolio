@@ -1,6 +1,6 @@
 """Builds the pocket-watch model from an empty scene (spec §9), matched to the reference photo
-assets-src/watch/reference-open.webp (proportions measured from it, bezel relief derived from it
-by scripts/blender/ref_bezel.py).
+assets-src/watch/reference-open.webp (dial, numerals, pendant and bow measured from it); the bezel
+and lid band use the earlier model's acanthus (user, 2026-12-10).
 
 Run headless:
     blender -b --factory-startup --python scripts/blender/build_watch.py -- --export
@@ -27,20 +27,21 @@ OUT_DIR = os.path.join(REPO, "assets-src", "watch")
 ORN_DIR = os.path.join(REPO, "assets-src", "ornament")
 DIAL_TEX_SIZE = 4096
 SEG = 96          # small lathe parts
-CASE_SEG = 1280   # case front carries the displaced relief
 
 R = 0.025                      # case radius
 H = 0.007                      # half thickness
 PX = R / 326.0                 # one reference-photo pixel in metres (case radius = 326 px)
-DIAL_R = 215 * PX              # flat printed dial (0.01649)
-FLANGE_R = 236 * PX            # polished rehaut ends, ornamented front begins (u = 0)
-ORN_U = (0.09, 0.83)           # ornament band in u (rest: polished bead and outer rim)
-DISP = 0.00045                 # relief depth (forms only; the chasing comes from the photo map)
+# Open-watch bezel = the earlier model's slim, polished acanthus bezel (user, 2026-12-10).
+DIAL_R = 0.80 * R              # flat printed dial
+BEZEL_IN = DIAL_R + 0.0009     # inner edge of the acanthus bezel
+BEZEL_BEZ = 0.0014             # bezel crown height in front of the case front plane
+FLANGE_R = BEZEL_IN            # glass edge
+ACANTHUS = os.path.join(ORN_DIR, "acanthus-height.png")
 CHAIN_LENGTH = 0.40
 WIN_R = 0.0110                 # lid window
 LID_CHAPTER = (0.0112, 0.0199)
 LID_ACANTHUS = (0.0199, 0.0242)
-BEZ = 0.0026                   # lid seat in front of the case front plane (clears the relief)
+BEZ = 0.0026                   # lid seat in front of the case front plane
 DIAL_Y = -H * 0.72             # dial plane, deep behind the rehaut
 HAND_Y = (DIAL_Y - 0.0004, DIAL_Y - 0.0008, DIAL_Y - 0.0012)  # hour, minute, second
 HINGE_POS = Vector((0.0, -H - BEZ - 0.0010, -R - 0.0008))   # lid pivot only; no hinge geometry
@@ -370,7 +371,7 @@ def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
         hw = w * rad / 2
         _fill_quad(ink, [(p0[0] - tx * hw, p0[1] - ty * hw), (p1[0] - tx * hw, p1[1] - ty * hw),
                          (p1[0] + tx * hw, p1[1] + ty * hw), (p0[0] + tx * hw, p0[1] + ty * hw)])
-    draw_numerals(ink, c, 0.660 * rad, 0.225 * rad)
+    draw_numerals(ink, c, 0.695 * rad, 0.190 * rad)  # a touch smaller than the photo (user)
     ink = ink.reshape(size, ss, size, ss).mean(axis=(1, 3))
 
     # sunburst: fine radial brushing (angle-only noise) + a faint inner disc, as on the reference
@@ -419,87 +420,49 @@ def build_lid_chapter_images(size=2048, ss=2):
     return col, nrm
 
 
-# ---------------------------------------------------------------- bezel relief (from the photo)
-class Relief:
-    """Bezel height/cavity strips: x = angle clockwise from 12 (0..1), y = u inner->outer (row 0 = u 0)."""
-
-    def __init__(self):
-        self.h = load_gray(os.path.join(ORN_DIR, "bezel-height.png"))
-        self.cav = load_gray(os.path.join(ORN_DIR, "bezel-cavity.png"))
-        self.geo = blur(self.h, 2.6, 1.7)  # what the mesh can hold; the rest goes to the normal map
-
-    def sample(self, a, u):
-        hh, ww = self.geo.shape
-        x = (a % 1.0) * ww
-        y = min(max(u, 0.0), 1.0) * (hh - 1)
-        x0, y0 = int(math.floor(x)), int(math.floor(y))
-        fx, fy = x - x0, y - y0
-        g = lambda yy, xx: self.geo[min(yy, hh - 1), xx % ww]
-        return ((g(y0, x0) * (1 - fx) + g(y0, x0 + 1) * fx) * (1 - fy)
-                + (g(y0 + 1, x0) * (1 - fx) + g(y0 + 1, x0 + 1) * fx) * fy)
-
-    def material(self):
-        detail = blur(self.h, 0.7, 0.5) - blur(self.h, 3.0, 2.0)
-        nrm = normal_map(detail, "bezel-normal", 4.0)
-        # the photo's tones as they were shot (sRGB), slightly cool like the rest of the silver
-        col = save_image((0.10 + 0.90 * self.cav)[..., None] * np.array([0.96, 0.97, 1.0], np.float32), "bezel-color")
-        return material("SilverOrnament", (1, 1, 1), 1.0, 0.24, image=col, normal_image=nrm)
+# ---------------------------------------------------------------- acanthus (case bezel and lid band)
+def acanthus_material(silver_rgb):
+    """Earlier model's polished acanthus bezel: tiling heightmap as a normal map on plain silver."""
+    h = load_gray(ACANTHUS)
+    for _ in range(3):  # soften generator noise so the relief reads as smooth repousse
+        h = sum(np.roll(np.roll(h, dy, 0), dx, 1) for dy in (-2, 0, 2) for dx in (-2, 0, 2)) / 9
+    return material("SilverAcanthus", silver_rgb, 1.0, 0.16, normal_image=normal_map(h, "acanthus-normal", 6.0))
 
 
-def case_front_profile():
-    """(r, y, u) from the dial edge over the rehaut, bead, ornament dome and outer rim; u None = no relief."""
-    f = -H
-    prof = [(DIAL_R - 0.0002, DIAL_Y + 0.0004, None), (DIAL_R, DIAL_Y - 0.00005, None)]
-    for i in range(1, 9):  # rehaut: polished slope up to the bead
-        t = i / 8
-        prof.append((DIAL_R + (FLANGE_R - DIAL_R) * t,
-                     DIAL_Y + (f - 0.0006 - DIAL_Y) * math.sin(t * math.pi / 2), None))
-    n = 100
-    for i in range(1, n + 1):
-        u = i / n
-        if u <= ORN_U[0]:      # polished bead
-            y = f - 0.0006 - 0.00035 * math.sin(math.pi * u / ORN_U[0])
-        elif u <= ORN_U[1]:    # ornament dome
-            y = f - 0.0006 - 0.0006 * math.sin(math.pi * (u - ORN_U[0]) / (ORN_U[1] - ORN_U[0]))
-        else:                  # outer rim rolls over to the side
-            t = (u - ORN_U[1]) / (1 - ORN_U[1])
-            y = f - 0.0006 - 0.0005 * math.sin(0.6 * math.pi * t) + 0.0021 * t ** 3
-        prof.append((FLANGE_R + (R + 0.0004 - FLANGE_R) * u, y, u))
-    return prof
-
-
-def build_case(silver, ornament, relief):
+def build_case(silver, acanthus):
+    """Slim crowned bezel (front, with the lid open) and the case middle; acanthus on bezel and side band."""
     bm = bmesh.new()
-    uv_layer = bm.loops.layers.uv.new("UVMap")
-    front = case_front_profile()
-    rest = [(R + 0.0006, -H * 0.3, None), (R + 0.0006, H * 0.3, None), (R + 0.0004, H - 0.0012, None),
-            (R - 0.0006, H - 0.0003, None), (R - 0.0022, H + 0.0002, None), (R - 0.0035, H + 0.0002, None),
-            (R - 0.0035, H - 0.0012, None), (DIAL_R, H - 0.0012, None)]
-    prof = front + rest
-    n = len(prof)
-    rings = []
-    for i in range(CASE_SEG):
-        a = i / CASE_SEG
-        s, c = math.sin(2 * math.pi * a), math.cos(2 * math.pi * a)
-        ring = []
-        for r, y, u in prof:
-            if u is not None and ORN_U[0] - 0.02 < u < ORN_U[1] + 0.02:
-                y -= DISP * relief.sample(a, u)
-            ring.append(bm.verts.new((r * s, y, r * c)))
-        rings.append(ring)
-    for i in range(CASE_SEG):
-        a, b = rings[i], rings[(i + 1) % CASE_SEG]
-        ua, ub = i / CASE_SEG, (i + 1) / CASE_SEG
-        for j in range(n - 1):
-            f = bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))  # normal faces the viewer on the front
-            uj, uk = prof[j][2], prof[j + 1][2]
-            if uj is not None and uk is not None:
-                f.material_index = 1
-                for loop, (uu, vv) in zip(f.loops, ((ua, uj), (ub, uj), (ub, uk), (ua, uk))):
-                    loop[uv_layer].uv = (uu, 1 - vv)
-    bm.normal_update()
-    ob = new_object("Case", bm, smooth_angle=70, material=silver)
-    ob.data.materials.append(ornament)
+    f = -H
+    lathe(bm, [
+        (DIAL_R, -H + 0.0012), (DIAL_R + 0.0002, f - 0.0002), (DIAL_R + 0.0005, f - 0.0006),  # inner bead
+        (BEZEL_IN, f - 0.0007),
+        (BEZEL_IN + 0.0020, f - BEZEL_BEZ * 0.9), (R - 0.0040, f - BEZEL_BEZ), (R - 0.0012, f - BEZEL_BEZ * 0.75),
+        (R - 0.0002, f - BEZEL_BEZ * 0.25), (R + 0.0004, f + 0.0012),
+        (R + 0.0006, -H * 0.3), (R + 0.0006, H * 0.3), (R + 0.0004, H - 0.0012),
+        (R - 0.0006, H - 0.0003), (R - 0.0022, H + 0.0002), (R - 0.0035, H + 0.0002),
+        (R - 0.0035, H - 0.0012), (DIAL_R, H - 0.0012),
+    ], segments=256)
+    ob = new_object("Case", bm, smooth_angle=35, material=silver)
+    me = ob.data
+    me.materials.append(acanthus)
+    uv = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        c, ny = poly.center, poly.normal.y
+        r = math.hypot(c.x, c.z)
+        if BEZEL_IN < r < R + 0.0001 and ny < -0.35:            # front bezel
+            reps, radial = 10, (BEZEL_IN, R)
+        elif R - 0.0002 < r < R + 0.0015 and abs(c.y) < H * 0.8 and abs(ny) < 0.35:  # side band
+            reps, radial = 12, None
+        else:
+            continue
+        poly.material_index = 1
+        cos = [me.vertices[me.loops[li].vertex_index].co for li in poly.loop_indices]
+        angs = [(math.atan2(co.x, co.z) / (2 * math.pi)) % 1.0 for co in cos]
+        if max(angs) - min(angs) > 0.5:
+            angs = [a + 1.0 if a < 0.5 else a for a in angs]
+        for li, co, ang in zip(poly.loop_indices, cos, angs):
+            v = (math.hypot(co.x, co.z) - radial[0]) / (radial[1] - radial[0]) if radial else 0.5 + co.y / (1.6 * H)
+            uv.data[li].uv = (ang * reps + 0.5 * bool(radial), v)
     return ob
 
 
@@ -522,8 +485,8 @@ def build_pendant(mat):
     return bm
 
 
-def build_case_with_pendant(silver, ornament, relief):
-    case = build_case(silver, ornament, relief)
+def build_case_with_pendant(silver, acanthus):
+    case = build_case(silver, acanthus)
     pend = bpy.data.meshes.new("pendant")
     bm = build_pendant(silver)
     bm.to_mesh(pend)
@@ -548,7 +511,7 @@ def build_back(mat):
     return ob
 
 
-def build_lid(mat, glass_mat, chapter_mat, ornament):
+def build_lid(mat, glass_mat, chapter_mat, acanthus):
     """Half-hunter lid: domed crystal window, engraved Roman chapter ring, relief band, polished rim.
     The pivot sits on the 6 o'clock hinge line; the hinge itself is not modelled."""
     bm = bmesh.new()
@@ -578,7 +541,7 @@ def build_lid(mat, glass_mat, chapter_mat, ornament):
     ob = new_object("Lid", bm, location=HINGE_POS, smooth_angle=35, material=mat)
     ob.data.materials.append(glass_mat)
     ob.data.materials.append(chapter_mat)
-    ob.data.materials.append(ornament)
+    ob.data.materials.append(acanthus)
     uv = ob.data.uv_layers.new(name="UVMap")
     me = ob.data
     for poly in me.polygons:
@@ -595,8 +558,7 @@ def build_lid(mat, glass_mat, chapter_mat, ornament):
             if max(angs) - min(angs) > 0.5:
                 angs = [x + 1.0 if x < 0.5 else x for x in angs]
             for li, co, ang in zip(poly.loop_indices, cos, angs):
-                u = ORN_U[0] + (ORN_U[1] - ORN_U[0]) * (math.hypot(co.x, co.z) - a0) / (a1 - a0)
-                uv.data[li].uv = (ang, 1 - u)
+                uv.data[li].uv = (ang * 8 + 0.5, (math.hypot(co.x, co.z) - a0) / (a1 - a0))
         else:
             for li, co in zip(poly.loop_indices, cos):
                 uv.data[li].uv = (0.5 + co.x / (2 * R), 0.5 + co.z / (2 * R))
@@ -718,15 +680,17 @@ def hand_mask(length, c, s, needle_w):
             m = np.minimum(m, aa(sg * ((bx - ax) * (Z - az) - (bz - az) * (X - ax)) / ln))
         add(m)
 
-    disk(0, 0, 0.065)                                   # collar
-    taper(0, c - 0.03 * s, 0.034 * s, 0.022 * s)       # stem
-    ring(0, c, 0.050 * s, 0.031 * s)                   # pierced loop
-    for sd in (-1, 1):
-        ring(sd * 0.052 * s, c + 0.028 * s, 0.025 * s, 0.012 * s)   # curls
-        poly([(sd * 0.030 * s, c - 0.036 * s), (sd * 0.078 * s, c - 0.060 * s), (sd * 0.044 * s, c - 0.008 * s)])
-        poly([(sd * 0.060 * s, c + 0.046 * s), (sd * 0.088 * s, c + 0.070 * s), (sd * 0.068 * s, c + 0.024 * s)])
-    poly([(0, c + 0.040 * s), (0.026 * s, c + 0.078 * s), (0, c + 0.118 * s), (-0.026 * s, c + 0.078 * s)])  # lozenge
-    taper(c + 0.10 * s, length - 0.035, needle_w, needle_w * 0.45)
+    def oval_ring(cx, cz, rx, rz, wire):  # tall openwork oval (approx. distance)
+        d = np.hypot((X - cx) / rx, (Z - cz) / rz)
+        r = np.sqrt(((X - cx) ** 2 + (Z - cz) ** 2) / np.maximum(d * d, 1e-9))
+        dist = (1 - d) * r
+        add(np.minimum(aa(dist), aa(wire - dist)))
+
+    disk(0, 0, 0.030)                                   # collar
+    taper(0, c - 0.050 * s, 0.020 * s, 0.011 * s)      # stem
+    oval_ring(0, c, 0.019 * s, 0.050 * s, 0.009 * s)   # slim pierced oval (tall, not wide)
+    poly([(0, c + 0.044 * s), (0.012 * s, c + 0.072 * s), (0, c + 0.100 * s), (-0.012 * s, c + 0.072 * s)])  # lozenge
+    taper(c + 0.095 * s, length - 0.035, needle_w, needle_w * 0.45)
     poly([(-needle_w * 0.225, length - 0.036), (needle_w * 0.225, length - 0.036), (0, length)])
     return F, x0, z0
 
@@ -811,8 +775,8 @@ def build_hand(name, y, length, c, s, needle_w, mat):
 
 
 def build_hands(mat):
-    hour = build_hand("HourHand", HAND_Y[0], 0.82, 0.31, 1.5, 0.026, mat)
-    minute = build_hand("MinuteHand", HAND_Y[1], 0.90, 0.42, 1.5, 0.020, mat)
+    hour = build_hand("HourHand", HAND_Y[0], 0.64, 0.30, 1.0, 0.016, mat)
+    minute = build_hand("MinuteHand", HAND_Y[1], 0.86, 0.42, 1.0, 0.011, mat)
     # The reference has no seconds hand; the node stays for the rig contract (spec §9).
     second = bpy.data.objects.new("SecondHand", None)
     second.location = (0, HAND_Y[2], 0)
@@ -840,14 +804,13 @@ def build():
     dial_mat = material("DialSilver", (1, 1, 1), 0.55, 0.35, image=build_dial_image())
     black = material("HandBlack", (0.012, 0.012, 0.014), 0.4, 0.3)
     glass = material("Glass", (1, 1, 1), 0.0, 0.02, transmission=1.0)
-    relief = Relief()
-    ornament = relief.material()
+    acanthus = acanthus_material(silver_rgb)
 
-    case = build_case_with_pendant(silver, ornament, relief)
+    case = build_case_with_pendant(silver, acanthus)
     back = build_back(silver)
     chap_col, chap_nrm = build_lid_chapter_images()
     chapter = material("LidChapter", (1, 1, 1), 1.0, 0.34, image=chap_col, normal_image=chap_nrm)
-    lid = build_lid(silver, glass, chapter, ornament)
+    lid = build_lid(silver, glass, chapter, acanthus)
     crown = build_crown(silver)
     bow = build_bow(silver)
     chain, top = build_chain(silver)
