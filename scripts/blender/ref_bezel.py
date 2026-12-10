@@ -7,8 +7,13 @@ The ornamented front of the case is unwrapped between two circles fitted to the 
 y = u from the inner edge (0) to the outer edge (1). Outputs in assets-src/ornament/:
   bezel-height.png  — relief height (white = raised), lighting gradient removed
   bezel-cavity.png  — recess darkening (photo's own crevice shading), 1 = open surface
+
+    ... --python scripts/blender/ref_bezel.py -- --tiles     writes gen/in-0.png, gen/in-1.png (photo band,
+                                                           two quarters each) for the image model
+    ... --python scripts/blender/ref_bezel.py -- --from-gen  rebuilds bezel-height.png from gen/out-*.png
 """
 import os
+import sys
 
 import bpy
 import numpy as np
@@ -57,8 +62,10 @@ def blur(a, sx, sy):
 
 
 def save(a, name):
-    h, w = a.shape
-    rgba = np.concatenate([np.repeat(np.clip(a[::-1], 0, 1)[..., None], 3, 2), np.ones((h, w, 1), np.float32)], 2)
+    if a.ndim == 2:
+        a = np.repeat(a[..., None], 3, 2)
+    h, w = a.shape[:2]
+    rgba = np.concatenate([np.clip(a[::-1], 0, 1), np.ones((h, w, 1), np.float32)], 2)
     img = bpy.data.images.new(name, w, h, alpha=False)
     img.colorspace_settings.name = "Non-Color"
     img.pixels.foreach_set(rgba.astype(np.float32).ravel())
@@ -68,14 +75,97 @@ def save(a, name):
     print("saved", img.filepath_raw)
 
 
-def main():
-    lum = load(SRC).mean(axis=2)
+def unwrap(img):
     t = np.linspace(0, 2 * np.pi, NA, endpoint=False)
     u = np.linspace(0, 1, NU)
     T, U = np.meshgrid(t, u)
     xi, yi = INNER[0] + INNER[2] * np.sin(T), INNER[1] - INNER[2] * np.cos(T)
     xo, yo = OUTER[0] + OUTER[2] * np.sin(T), OUTER[1] - OUTER[2] * np.cos(T)
-    L = bilinear(lum, xi + (xo - xi) * U, yi + (yo - yi) * U)
+    return bilinear(img, xi + (xo - xi) * U, yi + (yo - yi) * U), U
+
+
+def resize(a, w, h):
+    ys = (np.arange(h) + 0.5) * a.shape[0] / h - 0.5
+    xs = (np.arange(w) + 0.5) * a.shape[1] / w - 0.5
+    X, Y = np.meshgrid(xs, ys)
+    return bilinear(a, X, Y)
+
+
+# Image-model tiles: quarter strips centred on the 12/3/6/9 rosettes, with overlap for cross-fading.
+Q, OV = NA // 4, 64                 # quarter width, overlap each side (strip px)
+ROWS = (19, 275)                    # u 0.06..0.86: the ornament band
+TILE_W, TILE_H = 1536, 1024
+QW = Q + 2 * OV                     # 1152
+SC = TILE_W / QW                    # 1.333
+QH = round((ROWS[1] - ROWS[0]) * SC)
+SLOTS = (85, 597)                   # two quarters per tile, stacked
+GEN = os.path.join(OUT, "gen")
+
+
+def quarter_cols(k):
+    start = k * Q - Q // 2 - OV     # centre of quarter k is at angle k * 90 deg
+    return (np.arange(QW) + start) % NA
+
+
+def write_tiles():
+    os.makedirs(GEN, exist_ok=True)
+    rgb = load(SRC)
+    band = np.stack([unwrap(rgb[..., c])[0] for c in range(3)], axis=2)[ROWS[0]:ROWS[1]]
+    for tile in range(2):
+        canvas = np.zeros((TILE_H, TILE_W, 3), np.float32)
+        for slot, k in enumerate((2 * tile, 2 * tile + 1)):
+            q = band[:, quarter_cols(k)]
+            q = np.stack([resize(q[..., c], TILE_W, QH) for c in range(3)], axis=2)
+            canvas[SLOTS[slot]:SLOTS[slot] + QH] = q
+        save(canvas, f"gen/in-{tile}")
+
+
+def register(gen, ref, r=24):
+    """Integer (dy, dx) that best lines gen up with ref (edge correlation), searched within ±r px."""
+    def edges(a):
+        a = blur(a, 2, 2)
+        gy, gx = np.gradient(a)
+        e = np.hypot(gx, gy)
+        return (e - e.mean()) / (e.std() + 1e-6)
+    eg, er = edges(gen), edges(ref)
+    best, arg = -1e9, (0, 0)
+    for dy in range(-r, r + 1, 2):
+        for dx in range(-r, r + 1, 2):
+            sc = (np.roll(np.roll(eg, dy, 0), dx, 1)[r:-r, r:-r] * er[r:-r, r:-r]).mean()
+            if sc > best:
+                best, arg = sc, (dy, dx)
+    return arg
+
+
+def from_gen(prefix):
+    acc = np.zeros((ROWS[1] - ROWS[0], NA), np.float32)
+    wsum = np.zeros(NA, np.float32)
+    ramp = np.ones(QW, np.float32)
+    ramp[:2 * OV] = np.linspace(0, 1, 2 * OV)
+    ramp[-2 * OV:] = np.linspace(1, 0, 2 * OV)
+    for tile in range(2):
+        g = resize(load(os.path.join(GEN, f"{prefix}-{tile}.png")).mean(axis=2), TILE_W, TILE_H)
+        ref = resize(load(os.path.join(GEN, f"in-{tile}.png")).mean(axis=2), TILE_W, TILE_H)
+        for slot, k in enumerate((2 * tile, 2 * tile + 1)):
+            band = slice(SLOTS[slot], SLOTS[slot] + QH)
+            dy, dx = register(g[band], ref[band])  # the model drifts a little: re-align to the photo
+            g_al = np.roll(np.roll(g, dy, 0), dx, 1)
+            print(f"tile {tile} slot {slot}: shift dy={dy} dx={dx}")
+            q = resize(g_al[band], QW, ROWS[1] - ROWS[0])
+            cols = quarter_cols(k)
+            np.add.at(acc, (slice(None), cols), q * ramp)
+            np.add.at(wsum, cols, ramp)
+    h = np.zeros((NU, NA), np.float32)
+    h[ROWS[0]:ROWS[1]] = acc / np.maximum(wsum, 1e-6)
+    lo, hi = np.percentile(h[ROWS[0]:ROWS[1]], (1, 99.7))
+    h = np.clip((h - lo) / (hi - lo), 0, 1)
+    U = np.linspace(0, 1, NU)[:, None]
+    m = np.clip((U - 0.08) / 0.04, 0, 1) * np.clip((0.84 - U) / 0.04, 0, 1)
+    save(h * m, "bezel-height")
+
+
+def main():
+    L, U = unwrap(load(SRC).mean(axis=2))
 
     # Bright = raised for front-lit repoussé; strip the studio light's slow gradient first.
     base = blur(L, 60, 40)
@@ -102,4 +192,10 @@ def main():
     save(cav * m + (1 - m), "bezel-cavity")
 
 
-main()
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+if "--tiles" in argv:
+    write_tiles()
+elif "--from-gen" in argv:
+    from_gen(argv[argv.index("--from-gen") + 1] if len(argv) > argv.index("--from-gen") + 1 else "depth")
+else:
+    main()
