@@ -8,11 +8,12 @@ import { records, validateRecords } from './data/records.js';
 import { profile } from './data/profile.js';
 import { parseRoute } from './logic/router.js';
 import { pickTier } from './logic/quality.js';
-import { hourSlots, angleForHour, normalizeAngle } from './logic/clock.js';
+import { normalizeAngle } from './logic/clock.js';
 import { SECTIONS } from './logic/journey.js';
 import { createAudio } from './audio/audio.js';
 import { mountMuteButton } from './ui/muteButton.js';
 import { createWorkPage } from './ui/workPage.js';
+import { createWorksAxis } from './ui/worksAxis.js';
 import { mountLoupe } from './ui/loupe.js';
 import { renderFallback, hasWebGL2 } from './ui/fallback.js';
 import { mountNav, renderAbout, renderRecordLayer, renderContact, renderWorksList } from './ui/layers.js';
@@ -52,9 +53,15 @@ function start() {
   mountLoupe();
   renderAbout(profile);
   const recordRoot = document.getElementById('record');
-  records.forEach((r, i) => recordRoot.append(renderRecordLayer(r, i, records.length, (slug, from) => work.open(slug, { from }))));
+  // the detail page entry is on hold (2026-12-10): Next walks the records, the last one leads to Contact
+  const n = records.length;
+  // keep keyboard focus moving with the reader: the pressed button's layer folds away
+  const focusRecord = (i) => document.querySelector(`.record-layer[data-index="${i}"] .record-next-btn`)?.focus({ preventScroll: true });
+  const goRecord = (i) => app?.journey.goToRecord(i).then(() => focusRecord(i));
+  const onNext = (i) => (i < n - 1 ? goRecord(i + 1) : app?.journey.goToLabel('back'));
+  records.forEach((r, i) => recordRoot.append(renderRecordLayer(r, i, n, { onNext, nextTitle: records[i + 1]?.title ?? null })));
   renderContact(profile);
-  renderWorksList(records, (slug) => work.open(slug));
+  renderWorksList(records, goRecord);
 
   window.addEventListener('popstate', () => {
     const route = parseRoute(location.pathname, BASE, slugs);
@@ -112,7 +119,8 @@ async function boot({ direct }) {
     goTo: (label) => journey.goToLabel(label),
     goToRecord: (i) => journey.goToRecord(i),
   });
-  journey = createJourney({ stage, rig, audio, records, headline, engraving, lidState, reducedMotion, nav });
+  const axis = createWorksAxis(document.getElementById('works-axis'));
+  journey = createJourney({ stage, rig, audio, records, headline, engraving, lidState, reducedMotion, nav, axis });
 
   const freeze = q.has('freeze') ? Number(q.get('freeze')) : null;
   let hero = null;
@@ -137,7 +145,7 @@ async function boot({ direct }) {
       },
       pendulumTheta: () => hero?.theta() ?? 0,
       sampleHeadline: () => headline.sample(),
-      hourForRecord: (i) => angleForHour(hourSlots(records.length)[i]),
+      handsVisible: () => rig.hands.hour.visible,
       avgFrameMs: null,
     });
     // a getter: Object.assign would freeze the value
@@ -222,13 +230,13 @@ function mountRestart({ stage, journey, lidState }) {
   btn.addEventListener('click', () => {
     const canvas = stage.renderer.domElement;
     gsap.timeline()
-      .to(canvas, { opacity: 0, duration: reducedMotion ? 0.01 : 0.45, ease: 'power2.in' })
+      .to(canvas, { '--fade': 0, duration: reducedMotion ? 0.01 : 0.45, ease: 'power2.in' })
       .add(() => {
         lidState.intro = 0;
         journey.goToLabel('hero', { instant: true });
         audio.play('lidOpen', { throttleMs: 400 });
       })
       .to(lidState, { intro: 1, duration: 0.6, ease: 'back.out(1.6)' })
-      .to(canvas, { opacity: 1, duration: 0.6, ease: 'power2.out' }, '<');
+      .to(canvas, { '--fade': 1, duration: 0.6, ease: 'power2.out' }, '<');
   });
 }

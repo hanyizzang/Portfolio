@@ -77,23 +77,32 @@ export function renderAbout(profile) {
   return el;
 }
 
-// One 2D layer per record (spec §5 ⑤): serial, hour numeral, title, meta, summary, cover.
-export function renderRecordLayer(record, index, total, onOpen) {
-  const slot = hourSlots(total)[index];
-  const open = (e) => onOpen(record.slug, { x: e.clientX, y: e.clientY });
-  const layer = h('article', { class: 'record-layer', 'data-index': String(index), 'aria-labelledby': `rec-${index}` },
-    h('button', { class: 'record-cover', type: 'button', 'aria-label': `${record.title} 자세히 보기`, onclick: open, 'data-loupe': '' },
-      h('img', { src: `${BASE}${record.cover.src}`, alt: record.cover.alt, decoding: 'async' })),
+// One 2D layer per record, split by the WORKS axis: cover left, text right
+// (docs/superpowers/specs/2026-12-10-work-layout-design.md). Text lines sit in masks for the reveal.
+const line = (tag, attrs, text) => h(tag, attrs, h('span', { class: 'line' }, h('span', { class: 'line-in', text })));
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// nextTitle: the following record's title, or null on the last record (then Next leads to Contact).
+export function renderRecordLayer(record, index, total, { onNext, nextTitle }) {
+  return h('article', { class: 'record-layer', 'data-index': String(index), 'aria-labelledby': `rec-${index}` },
+    h('figure', { class: 'record-cover' },
+      h('div', { class: 'record-cover-panel' },
+        h('img', { src: `${BASE}${record.cover.src}`, alt: record.cover.alt, decoding: 'async', 'data-loupe': '' })),
+      h('figcaption', { class: 'record-fig', text: `Fig. ${pad2(index + 1)} — Cover` })),
     h('div', { class: 'record-text' },
-      h('div', { class: 'record-head' }, h('span', { class: 'serial', text: serial(index) }), h('span', { class: 'numeral' }, h('i', { class: 'ornament scroll', 'aria-hidden': 'true' }), roman(slot))),
-      h('hr', { class: 'rule', 'aria-hidden': 'true' }),
-      h('h2', { class: 'record-title', id: `rec-${index}`, text: record.title }),
-      h('p', { class: 'record-meta label', text: `${record.category} · ${record.year}.${String(record.month).padStart(2, '0')}` }),
-      h('p', { class: 'record-summary', text: record.summary }),
-      h('button', { class: 'record-open', type: 'button', onclick: open }, 'View record', h('i')),
-    ),
+      line('p', { class: 'record-label' }, `${serial(index)} — ${record.category.toUpperCase()}`),
+      line('h2', { class: 'record-title', id: `rec-${index}` }, record.title),
+      h('i', { class: 'record-rule', 'aria-hidden': 'true' }),
+      line('p', { class: 'record-summary' }, record.summary),
+      h('dl', { class: 'record-meta' },
+        h('div', {}, line('dt', {}, 'Year'), line('dd', {}, `${record.year}.${pad2(record.month)}`)),
+        h('div', {}, line('dt', {}, 'Field'), line('dd', {}, record.category)))),
+    h('div', { class: 'record-next' },
+      h('span', { class: 'record-count', text: `${pad2(index + 1)} / ${pad2(total)}` }),
+      h('button', { class: 'record-next-btn', type: 'button', onclick: () => onNext(index) },
+        h('span', { class: 'record-next-row' }, h('span', { class: 'label', text: nextTitle ? 'Next' : 'Contact' }), h('i', { 'aria-hidden': 'true' })),
+        nextTitle ? h('b', { text: nextTitle }) : null)),
   );
-  return layer;
 }
 
 export function renderContact(profile) {
@@ -114,11 +123,11 @@ export function renderContact(profile) {
 }
 
 // Hidden list of all records: skip-link target and screen-reader/keyboard shortcut.
-export function renderWorksList(records, onOpen) {
+export function renderWorksList(records, onGo) {
   const nav = h('nav', { id: 'works-list', class: 'visually-hidden', 'aria-label': '기록 목록' },
     h('ul', {}, ...records.map((r) => h('li', {}, h('a', {
       href: `${BASE}work/${r.slug}/`,
-      onclick: (e) => { e.preventDefault(); onOpen(r.slug, null); },
+      onclick: (e) => { e.preventDefault(); onGo(records.indexOf(r)); },
       text: r.title,
     })))));
   document.getElementById('layers').append(nav);

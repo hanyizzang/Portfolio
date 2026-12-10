@@ -46,3 +46,9 @@ test('scene, record and section mapping', () => {
   expect(sectionAt(L.back, L)).toBe('contact');
   expect(SECTIONS.map((s) => s.id)).toEqual(['home', 'about', 'works', 'contact']);
 });
+
+test('works pose pushes through the dial; records start later', () => {
+  expect(POSE_ORDER).toEqual(['hero', 'about', 'dial', 'works', 'back', 'end']);
+  for (const a of [0.46, 1.78]) expect(posesFor(a).works.r).toBeGreaterThan(posesFor(a).dial.r * 3);
+  expect(buildLabels(4)['record-0']).toBe(3.0);
+});
