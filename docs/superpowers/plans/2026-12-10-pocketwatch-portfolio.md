@@ -1,3 +1,5 @@
+> **대체됨 (2026-12-11)**: 사이트를 처음부터 다시 만들면서 `docs/superpowers/specs/2026-12-11-time-dial-redesign-design.md`가 이 문서를 대체함. 시계 모델 규격(§9)만 유효.
+
 # 회중시계 인터랙티브 포트폴리오 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

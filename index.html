@@ -1,54 +1,32 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" class="is-gate">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a0c14" />
+    <meta name="theme-color" content="#000" />
     <title>Portfolio</title>
     <meta name="description" content="" />
     <meta property="og:title" content="Portfolio" />
     <meta property="og:description" content="" />
-    <meta property="og:image" content="" />
     <meta property="og:type" content="website" />
-    <link rel="preload" href="/fonts/CormorantGaramond-300i.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='18' r='12' fill='none' stroke='%23c9ccd3' stroke-width='2'/%3E%3Cpath d='M16 18V10M16 18l5 3' stroke='%23c9ccd3' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='4' r='2' fill='%23c9ccd3'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='18' r='12' fill='%23d6d8d9' stroke='%23000' stroke-width='2'/%3E%3Cpath d='M16 18V10M16 18l5 3' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='4' r='2'/%3E%3C/svg%3E" />
   </head>
-  <body data-scene="loading">
+  <body>
+    <a class="skip-link" href="#works">작업 목록으로 건너뛰기</a>
+
+    <header class="nav" id="nav"></header>
+
+    <main id="home"></main>
+    <main id="case" hidden></main>
+
     <canvas id="stage" aria-hidden="true"></canvas>
-    <div id="scroll" aria-hidden="true"></div>
+    <div class="dial" id="dial" aria-hidden="true"></div>
 
-    <div id="loader" role="progressbar" aria-label="불러오는 중" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <svg viewBox="-110 -110 220 220" class="loader-dial">
-        <g class="loader-ticks"></g>
-        <line class="loader-hand" x1="0" y1="14" x2="0" y2="-92" />
-        <circle r="3.2" class="loader-pin" />
-      </svg>
-      <p class="loader-count"><span>00</span></p>
-      <i class="ornament fleuron" aria-hidden="true"></i>
-    </div>
+    <div class="curtain" id="curtain" aria-hidden="true"></div>
+    <div class="cursor" id="cursor" aria-hidden="true"><span>보기</span></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <div id="layers">
-      <header id="nav" class="nav">
-        <a class="nav-brand" href="./" data-label="hero"></a>
-        <nav class="nav-sections" aria-label="섹션"></nav>
-        <div class="dial-nav" hidden></div>
-      </header>
-      <p id="intro-hint" class="intro-hint" aria-hidden="true">Press the crown</p>
-      <button id="crown-hit" class="crown-hit" aria-label="용두를 눌러 시작" disabled></button>
-      <section id="about" class="about" aria-labelledby="about-title"></section>
-      <svg id="works-axis" class="works-axis" aria-hidden="true"></svg>
-      <section id="record" class="records" aria-label="기록"></section>
-      <section id="contact" class="contact" aria-label="연락처"></section>
-      <div id="ui">
-        <button id="restart" class="restart" hidden>처음으로</button>
-        <div id="toast" class="toast" role="status" aria-live="polite"></div>
-        <div class="scroll-cue" aria-hidden="true"><span>Scroll</span><i></i></div>
-      </div>
-      <div id="work" class="work" hidden></div>
-    </div>
-    <a class="skip-link" href="#works-list">기록 목록으로 건너뛰기</a>
-    <button id="mute" class="mute" aria-label="소리 끄기" aria-pressed="false"><span class="mute-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mute-label">Sound</span></button>
-    <noscript><p style="color:#c9ccd3;padding:24px">이 사이트는 JavaScript가 필요합니다.</p></noscript>
+    <noscript><p style="padding:24px">이 사이트는 JavaScript가 필요합니다.</p></noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
