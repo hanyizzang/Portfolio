@@ -66,16 +66,33 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
     .to(S, { axis: 1, duration: reducedMotion ? 0.01 : 0.55, ease: 'power2.inOut' }, r0 - 0.7)
     .to(canvas, { opacity: 0, duration: 0.3, ease: 'power1.in' }, r0 - 0.55);
 
+  // Records unfold from the axis and fold back into it. The cover wipes away from the axis
+  // (leftwards; upwards on portrait where the axis lies across), text lines rise out of masks.
+  // ponytail: orientation is read once; a rotate mid-visit keeps the old wipe direction until reload.
+  const portrait = matchMedia('(max-width: 720px), (max-aspect-ratio: 85/100)').matches;
+  const shut = portrait ? 'inset(100% 0% 0% 0%)' : 'inset(0% 0% 0% 100%)';
+  const unfold = (layer, at) => {
+    if (reducedMotion) return fadeIn(layer, at);
+    const lines = layer.querySelectorAll('.line-in');
+    tl.fromTo(layer, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.01, immediateRender: false }, at)
+      .fromTo(layer.querySelector('.record-cover'), { clipPath: shut }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.45, ease: 'power3.out', immediateRender: false }, at)
+      .fromTo(lines, { yPercent: 110 }, { yPercent: 0, duration: 0.4, stagger: 0.03, ease: 'power3.out', immediateRender: false }, at + 0.05)
+      .fromTo(layer.querySelectorAll('.record-rule, .record-next'), { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, at + 0.15);
+  };
+  const fold = (layer, at) => {
+    if (reducedMotion) return fadeOut(layer, at);
+    tl.to(layer.querySelectorAll('.line-in'), { yPercent: -110, duration: 0.25, stagger: 0.015, ease: 'power2.in' }, at)
+      .to(layer.querySelector('.record-cover'), { clipPath: shut, duration: 0.3, ease: 'power2.in' }, at)
+      .to(layer.querySelectorAll('.record-rule, .record-next'), { opacity: 0, duration: 0.2 }, at)
+      .to(layer, { autoAlpha: 0, duration: 0.01 }, at + 0.3);
+  };
   layers.forEach((layer, i) => {
     const at = L[`record-${i}`];
-    fadeIn(layer, at - 0.35);
-    if (i < n - 1) {
-      fadeOut(layer, at + 0.25);
-      if (reducedMotion) tl.set(S, { spin: i + 1 }, at + 0.6);
-      else tl.to(S, { spin: i + 1, duration: 0.5, ease: 'power2.inOut' }, at + 0.35);
-    } else {
-      fadeOut(layer, at + 0.25);
-    }
+    unfold(layer, at - 0.35);
+    fold(layer, at + 0.25);
+    if (i === n - 1) return;
+    if (reducedMotion) tl.set(S, { spin: i + 1 }, at + 0.6);
+    else tl.to(S, { spin: i + 1, duration: 0.5, ease: 'power2.inOut' }, at + 0.35);
   });
 
   // CONTACT: the watch turns over, the camera fills the frame with the back, the graver writes.

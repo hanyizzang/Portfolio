@@ -53,9 +53,12 @@ function start() {
   mountLoupe();
   renderAbout(profile);
   const recordRoot = document.getElementById('record');
-  records.forEach((r, i) => recordRoot.append(renderRecordLayer(r, i, records.length, (slug, from) => work.open(slug, { from }))));
+  // the detail page entry is on hold (2026-12-10): Next walks the records, the last one leads to Contact
+  const n = records.length;
+  const onNext = (i) => (i < n - 1 ? app?.journey.goToRecord(i + 1) : app?.journey.goToLabel('back'));
+  records.forEach((r, i) => recordRoot.append(renderRecordLayer(r, i, n, { onNext, nextTitle: records[i + 1]?.title ?? null })));
   renderContact(profile);
-  renderWorksList(records, (slug) => work.open(slug));
+  renderWorksList(records, (i) => app?.journey.goToRecord(i));
 
   window.addEventListener('popstate', () => {
     const route = parseRoute(location.pathname, BASE, slugs);
