@@ -14,6 +14,7 @@ export const REQUIRED_NODES = [
 // Lid hinges at 6 o'clock; +X rotation swings it down towards the viewer (Blender model v5).
 // ~100°: the open lid reads as a thin bright sliver under the case instead of a big dark disc.
 export const WATCH_CONFIG = { lidAxis: 'x', lidOpenAngle: 2.95 };
+const LID_HIDE_AT = 0.85;
 
 export function validateWatch(root) {
   return REQUIRED_NODES.filter((n) => !root.getObjectByName(n));
@@ -94,6 +95,8 @@ export function createWatchRig(root) {
     setLidOpen(t) {
       lidT = t;
       lid.rotation[lidAxis] = lidClosed + t * lidOpenAngle;
+      // Only the swing is shown: once open the lid drops out and the bare case reads (user, 2026-12-10).
+      lid.visible = t < LID_HIDE_AT;
     },
     get lidOpen() { return lidT; },
     setCrownGlow(v) {
