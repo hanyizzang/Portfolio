@@ -14,14 +14,15 @@ export function posesFor(aspect) {
   const w = (frac) => frac * aspect; // width fraction → height fraction
   return portrait
     ? {
-      hero: { r: w(0.24), cx: 0.5, cy: 0.33, yaw: 0, lid: 1 },
+      // case hangs low enough to cross the headline: the open lid no longer does (2026-12-10)
+      hero: { r: w(0.24), cx: 0.5, cy: 0.5, yaw: 0, lid: 1 },
       about: { r: w(0.16), cx: 0.5, cy: 0.19, yaw: -0.55, lid: 1 },
       dial: { r: w(0.72), cx: 0.5, cy: 0.27, yaw: 0, lid: 1 },
       back: { r: w(0.92 / 2 / 0.93), cx: 0.5, cy: 0.42, yaw: Math.PI, lid: 1 },
       end: { r: w(0.3), cx: 0.5, cy: 0.38, yaw: 2 * Math.PI, lid: 0 },
     }
     : {
-      hero: { r: 0.19, cx: 0.5, cy: 0.37, yaw: 0, lid: 1 },
+      hero: { r: 0.19, cx: 0.5, cy: 0.49, yaw: 0, lid: 1 },
       about: { r: 0.2, cx: 0.72, cy: 0.5, yaw: -0.55, lid: 1 },
       dial: { r: 0.58, cx: 0.72, cy: 0.5, yaw: 0, lid: 1 },
       back: { r: Math.min(1, aspect) * (0.92 / 2 / 0.93), cx: 0.5, cy: 0.5, yaw: Math.PI, lid: 1 },

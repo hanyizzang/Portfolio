@@ -20,7 +20,7 @@ execFileSync('npx', [
   'gltf-transform', 'optimize', input, out,
   '--compress', 'false', // meshopt quantization rewrites node transforms and breaks the Lid/hand pivots
   '--texture-compress', 'webp',
-  '--texture-size', '2048',
+  '--texture-size', '4096', // photo-matched dial and bezel strip (budget lifted 2026-12-10)
   '--flatten', 'false', '--join', 'false', '--instance', 'false',
   '--palette', 'false', '--simplify', 'false', '--prune', 'false',
 ], { stdio: 'inherit', shell: process.platform === 'win32' });
@@ -38,4 +38,4 @@ const mb = (f) => (statSync(f).size / 1048576).toFixed(2);
 console.log(`size: ${mb(input)} MB → ${mb(out)} MB`);
 console.log(`tris: ${tris}`);
 console.log(`missing nodes: ${missing.length ? missing.join(', ') : 'none'}`);
-if (missing.length || tris > 150000 || statSync(out).size > 8 * 1048576) process.exit(1);
+if (missing.length || tris > 600000 || statSync(out).size > 20 * 1048576) process.exit(1);
