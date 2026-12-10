@@ -69,7 +69,7 @@ export function renderAbout(profile) {
     h('p', { class: 'label' }, h('span', { class: 'serial', text: 'No. 000' }), 'About'),
     h('h2', { id: 'about-title', text: a.lead }),
     h('p', { class: 'about-name' }, `${profile.nameEn} — ${profile.role}`),
-    h('hr', { class: 'rule', 'aria-hidden': 'true' }),
+    h('div', { class: 'rule-ornate', 'aria-hidden': 'true' }, h('hr', { class: 'rule' }), h('i', { class: 'ornament fleuron', 'aria-hidden': 'true' }), h('hr', { class: 'rule' })),
     ...a.body.map((t) => h('p', { class: 'body', text: t })),
     h('ul', { class: 'about-disciplines', 'aria-label': '분야' }, ...a.disciplines.map((d) => h('li', { text: d }))),
     h('dl', { class: 'about-facts' }, ...a.facts.map((f) => h('div', {}, h('dt', { text: f.k }), h('dd', { text: f.v })))),
@@ -85,7 +85,7 @@ export function renderRecordLayer(record, index, total, onOpen) {
     h('button', { class: 'record-cover', type: 'button', 'aria-label': `${record.title} 자세히 보기`, onclick: open, 'data-loupe': '' },
       h('img', { src: `${BASE}${record.cover.src}`, alt: record.cover.alt, decoding: 'async' })),
     h('div', { class: 'record-text' },
-      h('div', { class: 'record-head' }, h('span', { class: 'serial', text: serial(index) }), h('span', { class: 'numeral', text: roman(slot) })),
+      h('div', { class: 'record-head' }, h('span', { class: 'serial', text: serial(index) }), h('span', { class: 'numeral' }, h('i', { class: 'ornament scroll', 'aria-hidden': 'true' }), roman(slot))),
       h('hr', { class: 'rule', 'aria-hidden': 'true' }),
       h('h2', { class: 'record-title', id: `rec-${index}`, text: record.title }),
       h('p', { class: 'record-meta label', text: `${record.category} · ${record.year}.${String(record.month).padStart(2, '0')}` }),
@@ -100,6 +100,7 @@ export function renderContact(profile) {
   const el = document.getElementById('contact');
   el.append(
     h('div', { class: 'contact-caption' },
+      h('i', { class: 'ornament fleuron', 'aria-hidden': 'true' }),
       h('span', { class: 'label', text: 'Contact' }),
       h('p', { text: 'Engraved on the back, for whoever turns it over.' })),
     h('div', { class: 'contact-links' },

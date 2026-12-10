@@ -62,11 +62,11 @@ function studioEnvironment(renderer) {
     m.lookAt(0, 0, 0);
     room.add(m);
   };
-  panel(14, 3.2, 0, 9, 3, 2.4); // overhead strip: long top highlight on the dome
+  panel(14, 3.2, 0, 9, 3, 1.7); // overhead strip: long top highlight on the dome
   panel(16, 7, 0, 3, 14, 0.55, 0xe8ecf6); // big soft front scrim: flat faces (the back) read as silver, not black
-  panel(2.2, 12, -9, 1, 4, 2.4); // left strip
+  panel(2.2, 12, -9, 1, 4, 2.1); // left strip
   panel(1.6, 12, 9.5, 0, 2, 1.6); // right strip (fill)
-  panel(12, 2.4, 0, -8, 6, 1.4, 0xd6dcff); // floor bounce, cool (lights the open lid's inside)
+  panel(12, 2.4, 0, -8, 6, 0.8, 0xd6dcff); // floor bounce, cool (lights the open lid's inside)
   panel(4, 4, 3, 4, 10, 1.2, 0xfff4e6); // front key card, faint warmth
   panel(18, 2, 0, 2, -10, 1.4); // rim from behind
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -78,7 +78,7 @@ function studioEnvironment(renderer) {
 export function createStage(canvas, { useHdr = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
 
   const scene = new THREE.Scene();
   const bg = backdrop();
@@ -87,7 +87,7 @@ export function createStage(canvas, { useHdr = false } = {}) {
   camera.position.set(0, 0, 10);
 
   // Crisp spec glint the env can't give (it's prefiltered).
-  const key = new THREE.DirectionalLight(0xffffff, 0.9);
+  const key = new THREE.DirectionalLight(0xffffff, 0.42);
   key.position.set(-3, 5, 6);
   scene.add(key);
 
@@ -113,7 +113,7 @@ export function createStage(canvas, { useHdr = false } = {}) {
   function buildComposer() {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.12, 0.35, 0.97);
+    bloom = new UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.08, 0.2, 1.3);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
   }

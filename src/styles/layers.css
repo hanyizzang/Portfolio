@@ -12,6 +12,7 @@
 .loader-ticks line.passed { stroke: var(--color-silver); }
 .loader-hand { stroke: var(--color-silver); stroke-width: 1.2; stroke-linecap: round; }
 .loader-pin { fill: var(--color-silver); }
+.loader-dial ~ .ornament { opacity: 0.5; }
 .loader-count {
   margin: 0; font-family: var(--font-serif-en); font-style: italic; font-weight: 300;
   font-size: 22px; letter-spacing: 0.08em; font-variant-numeric: lining-nums tabular-nums; color: var(--color-silver-dim);
@@ -111,7 +112,7 @@ body[data-scene='loading'] .crown-hit { transform: translate(50vw, 50vh); }
 }
 .about-name { font-family: var(--font-serif-en); font-style: italic; font-weight: 300; font-size: var(--text-lead); margin: 0; }
 .about p.body { margin: 0 0 var(--space-3); color: var(--color-silver-dim); word-break: keep-all; max-width: 46ch; }
-.about .rule { margin: var(--space-5) 0 var(--space-4); }
+.about .rule-ornate { margin: var(--space-5) 0 var(--space-4); }
 .about-disciplines { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-5); padding: 0; list-style: none; }
 .about-disciplines li { font-family: var(--font-serif-en); font-size: 20px; font-weight: 400; }
 .about-disciplines li::before { content: '—'; margin-right: var(--space-2); color: var(--color-silver-faint); }
@@ -123,7 +124,7 @@ body[data-scene='loading'] .crown-hit { transform: translate(50vw, 50vh); }
   .about { align-content: end; padding-bottom: var(--space-6); }
   .about-inner { width: 100%; }
   .about h2 { margin: var(--space-3) 0; }
-  .about .rule { margin: var(--space-4) 0 var(--space-3); }
+  .about .rule-ornate { margin: var(--space-4) 0 var(--space-3); }
   .about-disciplines { margin-bottom: var(--space-4); }
   .about-disciplines li { font-size: 16px; }
   .about p.body:nth-of-type(n + 2), .about-facts { display: none; }
@@ -146,7 +147,7 @@ body[data-scene='loading'] .crown-hit { transform: translate(50vw, 50vh); }
 .record-text { grid-column: 1; grid-row: 2; align-self: end; }
 .record-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .record-head .serial { font-size: 20px; }
-.record-head .numeral { font-family: var(--font-serif-en); font-size: 15px; letter-spacing: 0.1em; color: var(--color-silver-dim); }
+.record-head .numeral { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-serif-en); font-size: 15px; letter-spacing: 0.1em; color: var(--color-silver-dim); }
 .record-text .rule { margin-bottom: var(--space-4); }
 .record-title {
   margin: 0 0 var(--space-3);
@@ -194,6 +195,7 @@ body[data-scene='loading'] .crown-hit { transform: translate(50vw, 50vh); }
 .contact { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; visibility: hidden; }
 .contact > * { pointer-events: auto; }
 .contact-caption { position: absolute; left: var(--gutter); bottom: var(--space-6); max-width: 30ch; }
+.contact-caption .ornament { margin-bottom: var(--space-3); }
 .contact-caption p { margin: var(--space-2) 0 0; font-family: var(--font-serif-en); font-style: italic; font-weight: 300; font-size: var(--text-lead); line-height: 1.2; }
 .contact-links { position: absolute; right: var(--gutter); bottom: var(--space-6); display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 .contact-links a { font-size: var(--text-label); letter-spacing: var(--tracking-label); text-transform: uppercase; text-decoration: none; color: var(--color-silver-dim); transition: color 0.3s; }
