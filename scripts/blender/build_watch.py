@@ -1,6 +1,10 @@
-"""Builds the base pocket-watch model from an empty scene (spec §9).
+"""Builds the pocket-watch model from an empty scene (spec §9), matched to the reference photo
+assets-src/watch/reference-open.webp (proportions measured from it, bezel relief derived from it
+by scripts/blender/ref_bezel.py).
 
-Run inside Blender (via Blender MCP):
+Run headless:
+    blender -b --factory-startup --python scripts/blender/build_watch.py -- --export
+or inside Blender (via Blender MCP):
     exec(open(r"<repo>/scripts/blender/build_watch.py", encoding="utf-8").read())
 
 Units are metres. The dial faces -Y (Blender Front view), 12 o'clock is +Z.
@@ -9,6 +13,7 @@ Once the user has hand-edited the .blend, do NOT re-run this script on it.
 """
 import math
 import os
+import sys
 
 import bmesh
 import bpy
@@ -16,36 +21,37 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 # ---------------------------------------------------------------- constants
-CASE_DIAMETER = 0.050
-CASE_THICKNESS = 0.014
-CHAIN_LENGTH = 0.40
-HINGE = "6"  # lid hinge at 6 o'clock, lid opens downward
-
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
     globals().get("__file__", r"C:/Users/qqq73/OneDrive/Desktop/포트폴리오/scripts/blender/build_watch.py")))))
 OUT_DIR = os.path.join(REPO, "assets-src", "watch")
-ORNAMENT = os.path.join(REPO, "assets-src", "ornament", "acanthus-height.png")
-DIAL_TEX_SIZE = 2048
-SEG = 96  # lathe segments
+ORN_DIR = os.path.join(REPO, "assets-src", "ornament")
+DIAL_TEX_SIZE = 4096
+SEG = 96          # small lathe parts
+CASE_SEG = 1280   # case front carries the displaced relief
 
-R = CASE_DIAMETER / 2          # 0.025
-H = CASE_THICKNESS / 2         # 0.007
-DIAL_R = R * 0.80              # 0.0200 — large dial under the lid, narrow engraved bezel (reference)
-WIN_R = 0.0110                 # lid window = the dial's guilloche centre (0.548 * DIAL_R)
-BEZEL_IN = DIAL_R + 0.0009     # inner edge of the ornamented case bezel (seen with the lid open)
-LID_CHAPTER = (0.0112, 0.0199)  # engraved Roman chapter ring with beaded borders
-LID_ACANTHUS = (0.0199, 0.0242)  # repoussé scroll band near the rim
-BEZ = 0.0014                   # how far the bezel crown stands proud of the case front
-DIAL_Y = -H * 0.57             # dial plane, recessed behind the glass
+R = 0.025                      # case radius
+H = 0.007                      # half thickness
+PX = R / 326.0                 # one reference-photo pixel in metres (case radius = 326 px)
+DIAL_R = 215 * PX              # flat printed dial (0.01649)
+FLANGE_R = 236 * PX            # polished rehaut ends, ornamented front begins (u = 0)
+ORN_U = (0.09, 0.83)           # ornament band in u (rest: polished bead and outer rim)
+DISP = 0.00045                 # relief depth (forms only; the chasing comes from the photo map)
+CHAIN_LENGTH = 0.40
+WIN_R = 0.0110                 # lid window
+LID_CHAPTER = (0.0112, 0.0199)
+LID_ACANTHUS = (0.0199, 0.0242)
+BEZ = 0.0026                   # lid seat in front of the case front plane (clears the relief)
+DIAL_Y = -H * 0.72             # dial plane, deep behind the rehaut
 HAND_Y = (DIAL_Y - 0.0004, DIAL_Y - 0.0008, DIAL_Y - 0.0012)  # hour, minute, second
-HAND_SCALE = DIAL_R / 0.0205   # hand outlines below are drawn for a 20.5 mm dial
-HINGE_POS = Vector((0.0, -H - BEZ - 0.0010, -R - 0.0008))
-BULB_C = R + 0.0050            # squat pendant barrel centre (z); the bow's knobs enter its sides
-PENDANT_TOP = R + 0.0094
-CROWN_TOP = PENDANT_TOP + 0.0054
-BOW_KNOB_X = 0.0055            # where the knobs leave the barrel
-BOW_C = Vector((0.0, 0.0, BULB_C + 0.0058))
-BOW_MAJOR, BOW_MINOR = 0.0105, 0.0010
+HINGE_POS = Vector((0.0, -H - BEZ - 0.0010, -R - 0.0008))   # lid pivot only; no hinge geometry
+
+# pendant, measured from the photo
+BC = 0.0300                    # barrel centre z
+BARREL_R, BARREL_HH = 0.0056, 0.0019
+KNOB_X, KNOB_R = 0.0071, 0.0013
+CROWN_BASE = BC + BARREL_HH - 0.0002
+CROWN_TOP = 0.0366
+BOW_R, BOW_WIRE = 0.0105, 0.00078
 LINK_A, LINK_STRAIGHT, LINK_R = 0.0019, 0.0030, 0.00062
 LINK_PITCH = 2 * LINK_A + LINK_STRAIGHT - 2 * LINK_R - 0.0002
 
@@ -76,16 +82,13 @@ def new_object(name, bm, location=(0, 0, 0), smooth_angle=None, material=None):
     return ob
 
 
-def lathe(bm, profile, segments=SEG, closed=True, axis="Y"):
-    """Revolve a (radius, height) profile around the Y (or Z) axis."""
+def lathe(bm, profile, segments=SEG, closed=True):
+    """Revolve a (radius, y) profile around the Y axis."""
     rings = []
     for i in range(segments):
         a = 2 * math.pi * i / segments
         c, s = math.cos(a), math.sin(a)
-        if axis == "Y":
-            rings.append([bm.verts.new((r * c, h, r * s)) for r, h in profile])
-        else:
-            rings.append([bm.verts.new((r * c, r * s, h)) for r, h in profile])
+        rings.append([bm.verts.new((r * c, h, r * s)) for r, h in profile])
     n = len(profile)
     for i in range(segments):
         a, b = rings[i], rings[(i + 1) % segments]
@@ -96,11 +99,9 @@ def lathe(bm, profile, segments=SEG, closed=True, axis="Y"):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
 
-def cylinder(bm, radius, z0, z1, segments=32, radii=None, matrix=None):
-    """Capped cylinder along Z; optional per-vertex radii for fluting."""
-    radii = radii or [radius] * segments
-    pts = [(radii[i] * math.cos(2 * math.pi * i / segments),
-            radii[i] * math.sin(2 * math.pi * i / segments)) for i in range(segments)]
+def cylinder(bm, radius, z0, z1, segments=32, matrix=None):
+    pts = [(radius * math.cos(2 * math.pi * i / segments), radius * math.sin(2 * math.pi * i / segments))
+           for i in range(segments)]
     lo = [bm.verts.new((x, y, z0)) for x, y in pts]
     hi = [bm.verts.new((x, y, z1)) for x, y in pts]
     for i in range(segments):
@@ -114,13 +115,13 @@ def cylinder(bm, radius, z0, z1, segments=32, radii=None, matrix=None):
 
 def lathe_z(bm, profile, segments=48, modulate=None):
     """Capped solid of revolution around Z from a (radius, z) profile listed bottom to top.
-    modulate(theta) scales the radius per angle (e.g. melon ribs)."""
+    modulate(theta, z) scales the radius (flutes)."""
     rings = []
     for r, z in profile:
         ring = []
         for i in range(segments):
             a = 2 * math.pi * i / segments
-            k = modulate(a) if modulate else 1.0
+            k = modulate(a, z) if modulate else 1.0
             ring.append(bm.verts.new((r * k * math.cos(a), r * k * math.sin(a), z)))
         rings.append(ring)
     for lo, hi in zip(rings, rings[1:]):
@@ -131,19 +132,16 @@ def lathe_z(bm, profile, segments=48, modulate=None):
     bm.faces.new(rings[-1])
 
 
-def ball(bm, centre, radius, segments=16):
-    prof = [(radius * math.sin(math.pi * k / 8) + 1e-6, -radius * math.cos(math.pi * k / 8)) for k in range(9)]
-    start = len(bm.verts)
-    lathe_z(bm, prof, segments)
-    bm.verts.ensure_lookup_table()
-    bmesh.ops.translate(bm, verts=bm.verts[start:], vec=centre)
+def ellipsoid(bm, centre, radii, u_seg=32, v_seg=16):
+    m = Matrix.Translation(centre) @ Matrix.Diagonal((*radii, 1.0))
+    bmesh.ops.create_uvsphere(bm, u_segments=u_seg, v_segments=v_seg, radius=1.0, matrix=m)
 
 
 def torus_along(bm, path, tube_r, tube_seg=8, matrix=None, closed=True):
     """Sweep a circle along a polyline lying in the XZ plane (list of Vector)."""
     n = len(path)
     rings = []
-    ref = Vector((0, 1, 0))  # plane normal: a fixed reference keeps the tube from twisting
+    ref = Vector((0, 1, 0))
     for i in range(n):
         p = path[i]
         if closed:
@@ -165,48 +163,20 @@ def torus_along(bm, path, tube_r, tube_seg=8, matrix=None, closed=True):
         for k in range(tube_seg):
             m = (k + 1) % tube_seg
             bm.faces.new((a[k], b[k], b[m], a[m]))
-    if not closed:  # end caps (hidden under the bow's ball ends)
+    if not closed:
         bm.faces.new(list(reversed(rings[0])))
         bm.faces.new(rings[-1])
 
 
 def stadium_path(a, straight, steps=8):
-    """Closed stadium centreline in the XZ plane, long axis along Z."""
     pts = []
-    for i in range(steps + 1):  # top semicircle
+    for i in range(steps + 1):
         t = math.pi * i / steps
         pts.append(Vector((a * math.cos(t), 0, straight / 2 + a * math.sin(t))))
-    for i in range(steps + 1):  # bottom semicircle
+    for i in range(steps + 1):
         t = math.pi + math.pi * i / steps
         pts.append(Vector((a * math.cos(t), 0, -straight / 2 + a * math.sin(t))))
     return pts
-
-
-def extruded_poly(bm, pts, y0, thickness):
-    """Extrude a convex 2D polygon given in (x, z) along -Y from y0."""
-    front = [bm.verts.new((x, y0 - thickness, z)) for x, z in pts]
-    back = [bm.verts.new((x, y0, z)) for x, z in pts]
-    n = len(pts)
-    bm.faces.new(front)
-    bm.faces.new(list(reversed(back)))
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new((front[j], front[i], back[i], back[j]))
-
-
-def circle_pts(cx, cz, r, n=24):
-    return [(cx + r * math.cos(2 * math.pi * i / n), cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
-
-
-def lozenge_pts(z0, z1, width, n=12, power=0.8):
-    left, right = [], []
-    for i in range(n + 1):
-        s = i / n
-        w = width / 2 * math.sin(math.pi * s) ** power
-        z = z0 + (z1 - z0) * s
-        right.append((w, z))
-        left.append((-w, z))
-    return right + list(reversed(left[1:-1]))
 
 
 def material(name, color, metallic, roughness, image=None, transmission=0.0, normal_image=None):
@@ -245,9 +215,61 @@ def planar_uv(ob, radius, centre=(0.0, 0.0)):
                                   0.5 + (co.z - centre[1]) / (2 * radius))
 
 
+def save_image(rgb, name, colorspace="sRGB"):
+    """rgb: (h, w, 3) float array, row 0 = image TOP."""
+    h, w = rgb.shape[:2]
+    rgba = np.concatenate([np.clip(rgb[::-1], 0, 1), np.ones((h, w, 1), np.float32)], axis=2).astype(np.float32)
+    img = bpy.data.images.new(name, w, h, alpha=False)
+    img.colorspace_settings.name = colorspace
+    img.pixels.foreach_set(rgba.ravel())
+    os.makedirs(os.path.join(OUT_DIR, "textures"), exist_ok=True)
+    img.filepath_raw = os.path.join(OUT_DIR, "textures", name + ".png")
+    img.file_format = "PNG"
+    img.save()
+    img.pack()
+    return img
+
+
+def load_gray(path):
+    """Grey image as array, row 0 = image TOP."""
+    img = bpy.data.images.load(path, check_existing=True)
+    w, h = img.size
+    a = np.array(img.pixels[:], np.float32).reshape(h, w, img.channels)[..., :3].mean(axis=2)
+    return a[::-1].copy()
+
+
+def blur(a, sx, sy, wrap_x=True):
+    def k(s):
+        r = max(1, int(s * 3))
+        t = np.arange(-r, r + 1)
+        g = np.exp(-t * t / (2 * s * s))
+        return t, g / g.sum()
+    if sx > 0:
+        t, g = k(sx)
+        if wrap_x:
+            a = sum(np.roll(a, -o, axis=1) * w for o, w in zip(t, g))
+        else:
+            pad = np.pad(a, ((0, 0), (len(t) // 2, len(t) // 2)), mode="edge")
+            a = sum(pad[:, i:i + a.shape[1]] * w for i, w in enumerate(g))
+    if sy > 0:
+        t, g = k(sy)
+        pad = np.pad(a, ((len(t) // 2, len(t) // 2), (0, 0)), mode="edge")
+        a = sum(pad[i:i + a.shape[0]] * w for i, w in enumerate(g))
+    return a
+
+
+def normal_map(height, name, strength):
+    """Tangent-space normal map; height row 0 = image TOP (white = raised)."""
+    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
+    dy = -(np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.5  # +v points up the image
+    n = np.stack([-dx * strength, -dy * strength, np.ones_like(height)], axis=2)
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return save_image(n * 0.5 + 0.5, name, "Non-Color")
+
+
 # ---------------------------------------------------------------- dial texture
 def _fill_quad(canvas, quad):
-    """Rasterise a convex quad (pixel coords, counter-clockwise) into canvas (max-combine)."""
+    """Rasterise a convex polygon (pixel coords) into canvas (max-combine)."""
     q = np.array(quad, dtype=np.float64)
     x0, y0 = np.floor(q.min(0)).astype(int)
     x1, y1 = np.ceil(q.max(0)).astype(int)
@@ -268,7 +290,6 @@ def _fill_quad(canvas, quad):
 
 
 def _stroke(p0, p1, width):
-    """Quad for a straight stroke from p0 to p1 (glyph units)."""
     d = (p1[0] - p0[0], p1[1] - p0[1])
     ln = math.hypot(*d)
     nx, ny = -d[1] / ln * width / 2, d[0] / ln * width / 2
@@ -279,35 +300,38 @@ def _rect(cx, cy, w, h):
     return [(cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2), (cx - w / 2, cy + h / 2)]
 
 
-THICK, THIN, SERIF_W, SERIF_H = 0.15, 0.06, 0.40, 0.055
-GLYPH_W = {"I": 0.40, "V": 0.74, "X": 0.74}
+# Didone numerals as on the reference: heavy stems, hairline diagonals and flat hairline serifs.
+THICK, THIN, SERIF_H = 0.105, 0.030, 0.026
+GLYPH_W = {"I": 0.30, "V": 0.62, "X": 0.62}
 
 
 def glyph_quads(ch, x):
-    """Serif Roman numeral strokes, glyph height 1, left edge at x."""
+    """Strokes of one numeral, glyph height 1, left edge at x (y up)."""
     w = GLYPH_W[ch]
     c = x + w / 2
+    top, bot = 1 - SERIF_H / 2, SERIF_H / 2
     if ch == "I":
-        return [_rect(c, 0.5, THICK, 1.0), _rect(c, 1 - SERIF_H / 2, SERIF_W, SERIF_H), _rect(c, SERIF_H / 2, SERIF_W, SERIF_H)]
+        return [_rect(c, 0.5, THICK, 1.0), _rect(c, top, 0.30, SERIF_H), _rect(c, bot, 0.30, SERIF_H)]
     if ch == "V":
-        return [_stroke((c - 0.30, 1.0), (c, 0.0), THICK), _stroke((c + 0.30, 1.0), (c, 0.0), THIN),
-                _rect(c - 0.30, 1 - SERIF_H / 2, 0.30, SERIF_H), _rect(c + 0.30, 1 - SERIF_H / 2, 0.24, SERIF_H)]
+        return [_stroke((c - 0.25, 1.0), (c + 0.01, 0.0), THICK), _stroke((c + 0.26, 1.0), (c, 0.0), THIN),
+                _rect(c - 0.25, top, 0.22, SERIF_H), _rect(c + 0.26, top, 0.18, SERIF_H)]
     if ch == "X":
-        return [_stroke((c - 0.28, 1.0), (c + 0.28, 0.0), THICK), _stroke((c + 0.28, 1.0), (c - 0.28, 0.0), THIN),
-                _rect(c - 0.28, 1 - SERIF_H / 2, 0.28, SERIF_H), _rect(c + 0.28, 1 - SERIF_H / 2, 0.24, SERIF_H),
-                _rect(c - 0.28, SERIF_H / 2, 0.24, SERIF_H), _rect(c + 0.28, SERIF_H / 2, 0.28, SERIF_H)]
+        return [_stroke((c - 0.24, 1.0), (c + 0.24, 0.0), THICK), _stroke((c + 0.23, 1.0), (c - 0.23, 0.0), THIN),
+                _rect(c - 0.24, top, 0.22, SERIF_H), _rect(c + 0.23, top, 0.18, SERIF_H),
+                _rect(c - 0.23, bot, 0.18, SERIF_H), _rect(c + 0.24, bot, 0.22, SERIF_H)]
     raise ValueError(ch)
 
 
 ROMAN = ["XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI"]  # watchmaker's IIII
 
 
-def draw_numerals(ink, c, r_base, glyph_h, gap=0.05):
-    """Radial serif Roman numerals (glyph up = outward), pixel units."""
+def draw_numerals(ink, c, r_base, glyph_h, gap=0.045):
+    """Radial numerals, glyph tops pointing outward all round (reference), pixel units.
+    Pixel y grows downward: 12 o'clock is at smaller y."""
     for hour, text in enumerate(ROMAN):
         th = 2 * math.pi * hour / 12
-        rx, ry = math.sin(th), math.cos(th)     # radial (glyph up)
-        tx, ty = math.cos(th), -math.sin(th)    # tangential (glyph right)
+        rx, ry = math.sin(th), -math.cos(th)    # radial (glyph up), pixel coords
+        tx, ty = math.cos(th), math.sin(th)     # tangential (glyph right)
         total = sum(GLYPH_W[ch] for ch in text) + gap * (len(text) - 1)
         x = -total / 2
         for ch in text:
@@ -317,12 +341,63 @@ def draw_numerals(ink, c, r_base, glyph_h, gap=0.05):
             x += GLYPH_W[ch] + gap
 
 
+def _rings(ink, c, rad, rings, chunk=512):
+    """Anti-aliased concentric lines: rings = [(radius, width)] in dial units."""
+    n = ink.shape[0]
+    xs = np.arange(n, dtype=np.float32) + 0.5 - c
+    for y0 in range(0, n, chunk):
+        ys = np.arange(y0, min(y0 + chunk, n), dtype=np.float32)[:, None] + 0.5 - c
+        d = np.sqrt(xs[None, :] ** 2 + ys ** 2) / rad
+        for r0, w in rings:
+            v = np.clip((w / 2 - np.abs(d - r0)) * rad + 0.5, 0, 1)
+            np.maximum(ink[y0:y0 + chunk], v, out=ink[y0:y0 + chunk])
+
+
+def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
+    """Silver sunburst dial, railway minute track, Didone Roman numerals (reference proportions)."""
+    n = size * ss
+    c, rad = n / 2, n / 2
+    ink = np.zeros((n, n), np.float32)
+    tr0, tr1 = 0.916, 0.953
+    _rings(ink, c, rad, [(tr0, 0.0042), (tr1, 0.0042)])
+    for m in range(60):
+        th = 2 * math.pi * m / 60
+        w = 0.011 if m % 5 == 0 else 0.0042
+        st, ct = math.sin(th), -math.cos(th)
+        tx, ty = math.cos(th), math.sin(th)
+        p0 = (c + st * tr0 * rad, c + ct * tr0 * rad)
+        p1 = (c + st * tr1 * rad, c + ct * tr1 * rad)
+        hw = w * rad / 2
+        _fill_quad(ink, [(p0[0] - tx * hw, p0[1] - ty * hw), (p1[0] - tx * hw, p1[1] - ty * hw),
+                         (p1[0] + tx * hw, p1[1] + ty * hw), (p0[0] + tx * hw, p0[1] + ty * hw)])
+    draw_numerals(ink, c, 0.660 * rad, 0.225 * rad)
+    ink = ink.reshape(size, ss, size, ss).mean(axis=(1, 3))
+
+    # sunburst: fine radial brushing (angle-only noise) + a faint inner disc, as on the reference
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32) + 0.5
+    dx, dy = xx - size / 2, yy - size / 2
+    dist = np.sqrt(dx * dx + dy * dy) / (size / 2)
+    theta = np.arctan2(dx, -dy)
+    rng = np.random.default_rng(7)
+    bins = 9000
+    rays = rng.normal(0, 1, bins).astype(np.float32)
+    rays = (rays + 0.6 * np.roll(rays, 1) + 0.6 * np.roll(rays, -1)) / 2.2
+    idx = ((theta / (2 * math.pi)) % 1.0 * bins).astype(np.int32) % bins
+    radial_var = 0.75 + 0.25 * np.sin(dist * 37.0 + 1.3) * np.sin(dist * 11.0)
+    shade = 0.022 * rays[idx] * radial_var + 0.018 * np.cos(2 * (theta - 0.5))
+    shade += 0.012 * np.clip((0.55 - dist) / 0.01, 0, 1)
+    bg = np.array([0.835, 0.840, 0.852], np.float32)[None, None, :] + shade[..., None]
+    fg = np.array([0.055, 0.055, 0.06], np.float32)
+    rgb = bg * (1 - ink[..., None]) + fg[None, None, :] * ink[..., None]
+    return save_image(rgb, "dial")
+
+
 def build_lid_chapter_images(size=2048, ss=2):
     """Lid front: engraved numerals + beaded rings. Returns (base colour, normal) spanning the lid (2R)."""
     n = size * ss
-    c, rad = n / 2, n / 2  # rad = R in pixels
+    c, rad = n / 2, n / 2
     yy, xx = np.mgrid[0:n, 0:n] + 0.5
-    dist = np.hypot(xx - c, yy - c) / rad * R   # metres
+    dist = np.hypot(xx - c, yy - c) / rad * R
     theta = np.arctan2(xx - c, yy - c)
     ink = np.zeros((n, n), np.float32)
     mid = (LID_CHAPTER[0] + 0.0006 + LID_CHAPTER[1] - 0.0008) / 2
@@ -337,97 +412,132 @@ def build_lid_chapter_images(size=2048, ss=2):
     ink = ink.reshape(size, ss, size, ss).mean(axis=(1, 3))
     beads = beads.reshape(size, ss, size, ss).mean(axis=(1, 3))
     th = theta.reshape(size, ss, size, ss)[:, 0, :, 0]
-    shade = 0.03 * np.cos(th * 2) + 0.01 * np.cos(th * 360)  # brushed sunray
+    shade = 0.03 * np.cos(th * 2) + 0.01 * np.cos(th * 360)
     base = np.array([0.80, 0.81, 0.84], np.float32)[None, None, :] + shade[..., None]
-    rgb = base * (1 - 0.6 * ink[..., None])  # engraved: shaded groove, not ink
-    rgba = np.concatenate([np.clip(rgb, 0, 1), np.ones((size, size, 1))], axis=2).astype(np.float32)
-    col = bpy.data.images.new("LidChapterTex", size, size, alpha=False)
-    col.pixels.foreach_set(rgba.ravel())
-    col.filepath_raw = os.path.join(OUT_DIR, "textures", "lid-chapter.png")
-    col.file_format = "PNG"
-    col.save()
-    col.pack()
-    nrm = normal_image(beads * 1.2 - ink * 0.8, "lid-chapter-normal", 6.0)
+    col = save_image(base * (1 - 0.6 * ink[..., None]), "lid-chapter")
+    nrm = normal_map(beads * 1.2 - ink * 0.8, "lid-chapter-normal", 6.0)
     return col, nrm
 
 
-def build_dial_image(size=DIAL_TEX_SIZE, ss=2):
-    n = size * ss
-    ink = np.zeros((n, n), np.float32)
-    c = n / 2
-    rad = n / 2  # dial radius in pixels (texture spans the dial)
-    yy, xx = np.mgrid[0:n, 0:n] + 0.5
-    dist = np.hypot(xx - c, yy - c) / rad
-    theta = np.arctan2(xx - c, yy - c)
+# ---------------------------------------------------------------- bezel relief (from the photo)
+class Relief:
+    """Bezel height/cavity strips: x = angle clockwise from 12 (0..1), y = u inner->outer (row 0 = u 0)."""
 
-    def ring(r0, r1):
-        np.maximum(ink, ((dist >= r0) & (dist <= r1)).astype(np.float32), out=ink)
+    def __init__(self):
+        self.h = load_gray(os.path.join(ORN_DIR, "bezel-height.png"))
+        self.cav = load_gray(os.path.join(ORN_DIR, "bezel-cavity.png"))
+        self.geo = blur(self.h, 2.6, 1.7)  # what the mesh can hold; the rest goes to the normal map
 
-    ring(0.958, 0.964)   # minute track outer line
-    ring(0.900, 0.904)   # minute track inner line
-    ring(0.548, 0.552)   # border of the guilloche centre
-    for m in range(60):
-        th = 2 * math.pi * m / 60
-        r0, r1, w = (0.880, 0.964, 0.011) if m % 5 == 0 else (0.904, 0.958, 0.0045)
-        st, ct = math.sin(th), math.cos(th)
-        tx, ty = ct, -st
-        p0 = (c + st * r0 * rad, c + ct * r0 * rad)
-        p1 = (c + st * r1 * rad, c + ct * r1 * rad)
-        hw = w * rad / 2
-        _fill_quad(ink, [(p0[0] - tx * hw, p0[1] - ty * hw), (p1[0] - tx * hw, p1[1] - ty * hw),
-                         (p1[0] + tx * hw, p1[1] + ty * hw), (p0[0] + tx * hw, p0[1] + ty * hw)])
-    draw_numerals(ink, c, 0.665 * rad, 0.165 * rad)
-    # guilloche centre: fine sunburst rays crossed by a wavy "barleycorn" weave
-    rays = 0.5 + 0.5 * np.cos(theta * 144)
-    weave = 0.5 + 0.5 * np.cos(dist * 150 + 5 * np.cos(theta * 24))
-    guil = (0.55 * rays + 0.45 * weave) * (dist < 0.548)
-    # brushed sunray sheen on the chapter ring
-    sheen = (0.5 + 0.5 * np.cos(theta * 2)) * (dist >= 0.552)
-    shade = guil * -0.13 + sheen * 0.025
-    ink = ink.reshape(size, ss, size, ss).mean(axis=(1, 3))
-    shade = shade.reshape(size, ss, size, ss).mean(axis=(1, 3))
-    bg = np.array([0.90, 0.905, 0.915], np.float32)[None, None, :] + shade[..., None]
-    fg = np.array([0x11 / 255] * 3, np.float32)
-    rgb = bg * (1 - ink[..., None]) + fg[None, None, :] * ink[..., None]
-    rgba = np.concatenate([np.clip(rgb, 0, 1), np.ones((size, size, 1))], axis=2).astype(np.float32)
-    img = bpy.data.images.new("DialTex", size, size, alpha=False)
-    img.colorspace_settings.name = "sRGB"
-    img.pixels.foreach_set(rgba.ravel())
-    os.makedirs(os.path.join(OUT_DIR, "textures"), exist_ok=True)
-    img.filepath_raw = os.path.join(OUT_DIR, "textures", "dial.png")
-    img.file_format = "PNG"
-    img.save()
-    img.pack()
-    return img
+    def sample(self, a, u):
+        hh, ww = self.geo.shape
+        x = (a % 1.0) * ww
+        y = min(max(u, 0.0), 1.0) * (hh - 1)
+        x0, y0 = int(math.floor(x)), int(math.floor(y))
+        fx, fy = x - x0, y - y0
+        g = lambda yy, xx: self.geo[min(yy, hh - 1), xx % ww]
+        return ((g(y0, x0) * (1 - fx) + g(y0, x0 + 1) * fx) * (1 - fy)
+                + (g(y0 + 1, x0) * (1 - fx) + g(y0 + 1, x0 + 1) * fx) * fy)
+
+    def material(self):
+        detail = blur(self.h, 0.7, 0.5) - blur(self.h, 3.0, 2.0)
+        nrm = normal_map(detail, "bezel-normal", 4.0)
+        # the photo's tones as they were shot (sRGB), slightly cool like the rest of the silver
+        col = save_image((0.10 + 0.90 * self.cav)[..., None] * np.array([0.96, 0.97, 1.0], np.float32), "bezel-color")
+        return material("SilverOrnament", (1, 1, 1), 1.0, 0.24, image=col, normal_image=nrm)
 
 
-# ---------------------------------------------------------------- parts
-def build_case(mat):
+def case_front_profile():
+    """(r, y, u) from the dial edge over the rehaut, bead, ornament dome and outer rim; u None = no relief."""
+    f = -H
+    prof = [(DIAL_R - 0.0002, DIAL_Y + 0.0004, None), (DIAL_R, DIAL_Y - 0.00005, None)]
+    for i in range(1, 9):  # rehaut: polished slope up to the bead
+        t = i / 8
+        prof.append((DIAL_R + (FLANGE_R - DIAL_R) * t,
+                     DIAL_Y + (f - 0.0006 - DIAL_Y) * math.sin(t * math.pi / 2), None))
+    n = 100
+    for i in range(1, n + 1):
+        u = i / n
+        if u <= ORN_U[0]:      # polished bead
+            y = f - 0.0006 - 0.00035 * math.sin(math.pi * u / ORN_U[0])
+        elif u <= ORN_U[1]:    # ornament dome
+            y = f - 0.0006 - 0.0006 * math.sin(math.pi * (u - ORN_U[0]) / (ORN_U[1] - ORN_U[0]))
+        else:                  # outer rim rolls over to the side
+            t = (u - ORN_U[1]) / (1 - ORN_U[1])
+            y = f - 0.0006 - 0.0005 * math.sin(0.6 * math.pi * t) + 0.0021 * t ** 3
+        prof.append((FLANGE_R + (R + 0.0004 - FLANGE_R) * u, y, u))
+    return prof
+
+
+def build_case(silver, ornament, relief):
     bm = bmesh.new()
-    f = -H  # case front plane; the bezel rises BEZ in front of it
-    lathe(bm, [
-        (DIAL_R, -H + 0.0012), (DIAL_R + 0.0002, f - 0.0002), (DIAL_R + 0.0005, f - 0.0006),  # inner bead
-        (BEZEL_IN, f - 0.0007),
-        (BEZEL_IN + 0.0020, f - BEZ * 0.9), (R - 0.0040, f - BEZ), (R - 0.0012, f - BEZ * 0.75),
-        (R - 0.0002, f - BEZ * 0.25), (R + 0.0004, f + 0.0012),
-        (R + 0.0006, -H * 0.3), (R + 0.0006, H * 0.3), (R + 0.0004, H - 0.0012),
-        (R - 0.0006, H - 0.0003), (R - 0.0022, H + 0.0002), (R - 0.0035, H + 0.0002),
-        (R - 0.0035, H - 0.0012), (DIAL_R, H - 0.0012),
-    ], segments=128)
-    # pendant: neck, collar, squat barrel, upper neck — all around Z
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    front = case_front_profile()
+    rest = [(R + 0.0006, -H * 0.3, None), (R + 0.0006, H * 0.3, None), (R + 0.0004, H - 0.0012, None),
+            (R - 0.0006, H - 0.0003, None), (R - 0.0022, H + 0.0002, None), (R - 0.0035, H + 0.0002, None),
+            (R - 0.0035, H - 0.0012, None), (DIAL_R, H - 0.0012, None)]
+    prof = front + rest
+    n = len(prof)
+    rings = []
+    for i in range(CASE_SEG):
+        a = i / CASE_SEG
+        s, c = math.sin(2 * math.pi * a), math.cos(2 * math.pi * a)
+        ring = []
+        for r, y, u in prof:
+            if u is not None and ORN_U[0] - 0.02 < u < ORN_U[1] + 0.02:
+                y -= DISP * relief.sample(a, u)
+            ring.append(bm.verts.new((r * s, y, r * c)))
+        rings.append(ring)
+    for i in range(CASE_SEG):
+        a, b = rings[i], rings[(i + 1) % CASE_SEG]
+        ua, ub = i / CASE_SEG, (i + 1) / CASE_SEG
+        for j in range(n - 1):
+            f = bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))  # normal faces the viewer on the front
+            uj, uk = prof[j][2], prof[j + 1][2]
+            if uj is not None and uk is not None:
+                f.material_index = 1
+                for loop, (uu, vv) in zip(f.loops, ((ua, uj), (ub, uj), (ub, uk), (ua, uk))):
+                    loop[uv_layer].uv = (uu, 1 - vv)
+    bm.normal_update()
+    ob = new_object("Case", bm, smooth_angle=70, material=silver)
+    ob.data.materials.append(ornament)
+    return ob
+
+
+def build_pendant(mat):
+    """Stepped neck, oblate barrel with side knobs (part of the case on the reference)."""
+    bm = bmesh.new()
     lathe_z(bm, [
-        (0.0026, R - 0.0006), (0.0026, R + 0.0004), (0.0033, R + 0.0006), (0.0033, R + 0.0014),
-        (0.0024, R + 0.0016), (0.0030, BULB_C - 0.0030), (0.0050, BULB_C - 0.0022),
-        (0.0058, BULB_C - 0.0010), (0.0060, BULB_C), (0.0058, BULB_C + 0.0010),
-        (0.0050, BULB_C + 0.0022), (0.0030, BULB_C + 0.0030), (0.0020, BULB_C + 0.0032),
-        (0.0020, PENDANT_TOP - 0.0004), (0.0024, PENDANT_TOP - 0.0002), (0.0024, PENDANT_TOP),
+        (0.0021, R - 0.0008), (0.0021, R + 0.0003), (0.0027, R + 0.0005), (0.0027, R + 0.0012),
+        (0.0019, R + 0.0014), (0.0017, R + 0.0019), (0.0022, R + 0.0022), (0.0022, R + 0.0027),
+        (0.0018, R + 0.0029), (0.0018, BC - BARREL_HH + 0.0002),
     ], 48)
-    # hinge knuckles at 6 o'clock (axis X)
-    rot = Matrix.Rotation(math.pi / 2, 4, "Y")
-    for x in (-0.0040, 0.0040):
-        cylinder(bm, 0.0011, -0.0014, 0.0014, 16,
-                 matrix=Matrix.Translation(HINGE_POS + Vector((x, 0, 0))) @ rot)
-    return new_object("Case", bm, smooth_angle=35, material=mat)
+    prof = [(BARREL_R * math.sin(math.pi * k / 16) + 1e-5, BC - BARREL_HH * math.cos(math.pi * k / 16))
+            for k in range(17)]
+    lathe_z(bm, prof, 64)
+    for side in (-1, 1):
+        cylinder(bm, 0.0007, 0, KNOB_X - BARREL_R + 0.0004, 16,
+                 matrix=Matrix.Translation((side * (BARREL_R - 0.0004), 0, BC)) @
+                 Matrix.Rotation(side * math.pi / 2, 4, "Y"))
+        ellipsoid(bm, (side * KNOB_X, 0, BC), (KNOB_R, KNOB_R, KNOB_R), 24, 12)
+    return bm
+
+
+def build_case_with_pendant(silver, ornament, relief):
+    case = build_case(silver, ornament, relief)
+    pend = bpy.data.meshes.new("pendant")
+    bm = build_pendant(silver)
+    bm.to_mesh(pend)
+    bm.free()
+    for p in pend.polygons:
+        p.use_smooth = True
+    pend.set_sharp_from_angle(angle=math.radians(40))
+    bmc = bmesh.new()
+    bmc.from_mesh(case.data)
+    bmc.from_mesh(pend)  # material index 0 (Silver)
+    bmc.to_mesh(case.data)
+    bmc.free()
+    bpy.data.meshes.remove(pend)
+    return case
 
 
 def build_back(mat):
@@ -438,29 +548,29 @@ def build_back(mat):
     return ob
 
 
-def build_lid(mat, glass_mat, chapter_mat):
-    """Half-hunter lid: glass window in the centre, engraved Roman chapter ring, scroll band, polished rim."""
+def build_lid(mat, glass_mat, chapter_mat, ornament):
+    """Half-hunter lid: domed crystal window, engraved Roman chapter ring, relief band, polished rim.
+    The pivot sits on the 6 o'clock hinge line; the hinge itself is not modelled."""
     bm = bmesh.new()
-    f = -H - BEZ  # the lid closes over the raised bezel
+    f = -H - BEZ
     c0, c1 = LID_CHAPTER
     a0, a1 = LID_ACANTHUS
     outer = [(R + 0.0005, f + 0.0010), (R + 0.0006, f - 0.0008), (R - 0.0004, f - 0.0016),
-             (a1, f - 0.0018), ((a0 + a1) / 2, f - 0.0026), (a0 + 0.0002, f - 0.0023),  # domed scroll band
-             (a0, f - 0.0022), (c1, f - 0.0023),                                         # step
-             (c0, f - 0.0028),                                                           # chapter ring
-             (c0 - 0.0001, f - 0.0029), (WIN_R + 0.0004, f - 0.0031), (WIN_R, f - 0.0028)]  # window bead
+             (a1, f - 0.0018), ((a0 + a1) / 2, f - 0.0026), (a0 + 0.0002, f - 0.0023),
+             (a0, f - 0.0022), (c1, f - 0.0023), (c0, f - 0.0028),
+             (c0 - 0.0001, f - 0.0029), (WIN_R + 0.0004, f - 0.0031), (WIN_R, f - 0.0028)]
     inner = [(WIN_R, f - 0.0020), (WIN_R + 0.0012, f - 0.0018), (0.020, f - 0.0014),
              (R - 0.0016, f - 0.0010), (R - 0.0001, f - 0.0004), (R - 0.0001, f + 0.0010)]
-    lathe(bm, outer + inner, segments=128)
-    # hinge knuckle on the lid (between the case knuckles)
-    rot = Matrix.Rotation(math.pi / 2, 4, "Y")
-    cylinder(bm, 0.0011, -0.0024, 0.0024, 16, matrix=Matrix.Translation(HINGE_POS) @ rot)
-    # thumb catch at 12 o'clock
-    cylinder(bm, 0.0011, R - 0.0002, R + 0.0014, 16, matrix=Matrix.Translation((0, f - 0.0008, 0)))
-    # window glass (material slot 1)
+    # band needs density for the relief texture to sit on a smooth dome
+    lathe(bm, outer + inner, segments=192)
+    cylinder(bm, 0.0011, R - 0.0002, R + 0.0014, 16, matrix=Matrix.Translation((0, f - 0.0008, 0)))  # thumb catch
     before = set(bm.faces)
-    lathe(bm, [(0.0, f - 0.0030), (WIN_R + 0.0002, f - 0.0029), (WIN_R + 0.0002, f - 0.0025),
-               (0.0, f - 0.0026)], segments=64)
+    dome = [(0.0, f - 0.0052)]  # high crystal: a curved highlight has to slide over it
+    for k in range(1, 13):
+        t = k / 12
+        dome.append((WIN_R * 1.02 * math.sin(t * math.pi / 2), f - 0.0028 - 0.0024 * math.cos(t * math.pi / 2)))
+    dome += [(WIN_R * 1.02, f - 0.0024), (0.0, f - 0.0024)]
+    lathe(bm, dome, segments=96)
     for face in bm.faces:
         if face not in before:
             face.material_index = 1
@@ -468,122 +578,245 @@ def build_lid(mat, glass_mat, chapter_mat):
     ob = new_object("Lid", bm, location=HINGE_POS, smooth_angle=35, material=mat)
     ob.data.materials.append(glass_mat)
     ob.data.materials.append(chapter_mat)
-    for poly in ob.data.polygons:  # engraved chapter ring (slot 2)
-        cc = poly.center + HINGE_POS
-        if poly.material_index == 0 and poly.normal.y < -0.3 and WIN_R < math.hypot(cc.x, cc.z) < LID_CHAPTER[1]:
-            poly.material_index = 2
+    ob.data.materials.append(ornament)
     uv = ob.data.uv_layers.new(name="UVMap")
-    for loop in ob.data.loops:
-        co = ob.data.vertices[loop.vertex_index].co + HINGE_POS
-        uv.data[loop.index].uv = (0.5 + co.x / (2 * R), 0.5 + co.z / (2 * R))
+    me = ob.data
+    for poly in me.polygons:
+        cc = poly.center + HINGE_POS
+        r = math.hypot(cc.x, cc.z)
+        front = poly.normal.y < -0.3
+        if poly.material_index == 0 and front and WIN_R < r < LID_CHAPTER[1]:
+            poly.material_index = 2
+        elif poly.material_index == 0 and front and a0 < r < a1:
+            poly.material_index = 3
+        cos = [me.vertices[me.loops[li].vertex_index].co + HINGE_POS for li in poly.loop_indices]
+        if poly.material_index == 3:
+            angs = [(math.atan2(co.x, co.z) / (2 * math.pi)) % 1.0 for co in cos]
+            if max(angs) - min(angs) > 0.5:
+                angs = [x + 1.0 if x < 0.5 else x for x in angs]
+            for li, co, ang in zip(poly.loop_indices, cos, angs):
+                u = ORN_U[0] + (ORN_U[1] - ORN_U[0]) * (math.hypot(co.x, co.z) - a0) / (a1 - a0)
+                uv.data[li].uv = (ang, 1 - u)
+        else:
+            for li, co in zip(poly.loop_indices, cos):
+                uv.data[li].uv = (0.5 + co.x / (2 * R), 0.5 + co.z / (2 * R))
     return ob
 
 
 def build_crown(mat):
-    """Fluted cylindrical crown with a domed top and a small button (reference)."""
+    """Melon-fluted bulb with a cylindrical button on top (reference)."""
     bm = bmesh.new()
-    z0 = PENDANT_TOP
-    lathe_z(bm, [(0.0018, z0), (0.0030, z0 + 0.0004), (0.0034, z0 + 0.0009), (0.0035, z0 + 0.0026),
-                 (0.0034, z0 + 0.0040), (0.0028, z0 + 0.0046), (0.0016, z0 + 0.0050),
-                 (0.0009, z0 + 0.0050), (0.0009, CROWN_TOP - 0.0002), (0.0006, CROWN_TOP)],
-            96, modulate=lambda a: 1.0 - 0.09 * abs(math.cos(a * 10)))
-    return new_object("Crown", bm, smooth_angle=60, material=mat)
+    z0, z1 = CROWN_BASE, CROWN_TOP - 0.0017
+    prof = [(0.0014, z0), (0.0016, z0 + 0.0002)]
+    for k in range(1, 12):
+        t = k / 12
+        prof.append((0.0016 + 0.0024 * math.sin(math.pi * t) ** 0.8, z0 + 0.0002 + (z1 - z0 - 0.0002) * t))
+    prof += [(0.0017, z1), (0.0019, z1 + 0.0002), (0.0019, CROWN_TOP - 0.0004), (0.0017, CROWN_TOP - 0.0001),
+             (0.0012, CROWN_TOP)]
+    ribs = 26
+
+    def flutes(a, z):
+        if z0 + 0.0003 < z < z1 - 0.0001:
+            return 1.0 - 0.07 * (1 - abs(math.cos(a * ribs / 2))) ** 1.5
+        return 1.0
+    lathe_z(bm, prof, ribs * 8, modulate=flutes)
+    return new_object("Crown", bm, smooth_angle=70, material=mat)
 
 
 def build_bow(mat):
-    """Large thin round bow whose ends turn into knobs entering the sides of the pendant barrel."""
+    """Big round bow over the crown; its ends turn in to the knobs on the barrel."""
     bm = bmesh.new()
-    a0 = -math.asin((BOW_C.z - BULB_C) / BOW_MAJOR)
-    a1, steps = math.pi - a0, 64
-    path = [BOW_C + Vector((BOW_MAJOR * math.cos(a0 + (a1 - a0) * i / steps), 0,
-                            BOW_MAJOR * math.sin(a0 + (a1 - a0) * i / steps))) for i in range(steps + 1)]
-    torus_along(bm, path, BOW_MINOR, 12, closed=False)
-    for end in (path[0], path[-1]):
-        side = 1 if end.x > 0 else -1
-        half = (abs(end.x) - BOW_KNOB_X) / 2 + 0.0009
-        knob = Matrix.Translation((side * (BOW_KNOB_X + abs(end.x)) / 2, 0, end.z)) @ \
-            Matrix.Diagonal((half, 0.0016, 0.0016, 1.0))
-        bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=1.0, matrix=knob)
+    path = []
+    a0 = math.radians(-6)
+    steps = 96
+    for i in range(steps + 1):
+        a = a0 + (math.pi - 2 * a0) * i / steps
+        path.append(Vector((BOW_R * math.cos(a), 0, BC + BOW_R * math.sin(a))))
+    end_in = lambda s: [Vector((s * (BOW_R - 0.0008), 0, BC - 0.0011)), Vector((s * (KNOB_X + 0.0007), 0, BC - 0.0002))]
+    path = list(reversed(end_in(1))) + path + end_in(-1)
+    torus_along(bm, path, BOW_WIRE, 16, closed=False)
     return new_object("Bow", bm, smooth_angle=60, material=mat)
 
 
 def build_chain(mat):
-    """Interlocking oval links running straight up from the bow; returns (chain, top_z)."""
     bm = bmesh.new()
     link = stadium_path(LINK_A, LINK_STRAIGHT, 8)
-    half = LINK_A + LINK_STRAIGHT / 2  # centre -> wire centreline at the end
-    bow_top = BOW_C.z + BOW_MAJOR
-    first = bow_top - (BOW_MINOR + LINK_R) + half
+    half = LINK_A + LINK_STRAIGHT / 2
+    bow_top = BC + BOW_R
+    first = bow_top - (BOW_WIRE + LINK_R) + half
     count = round(CHAIN_LENGTH / LINK_PITCH)
     for i in range(count):
         m = Matrix.Translation((0, 0, first + i * LINK_PITCH))
-        if i % 2 == 0:  # first link perpendicular to the bow plane (XZ)
+        if i % 2 == 0:
             m = m @ Matrix.Rotation(math.pi / 2, 4, "Z")
-        torus_along(bm, link, LINK_R, 6, matrix=m)
+        torus_along(bm, link, LINK_R, 8, matrix=m)
     top = first + (count - 1) * LINK_PITCH + half
     return new_object("Chain", bm, smooth_angle=70, material=mat), top
 
 
-def build_dial(mat):
+def build_dial(mat, silver):
     bm = bmesh.new()
-    rim = [bm.verts.new((DIAL_R * math.cos(2 * math.pi * i / SEG), DIAL_Y, DIAL_R * math.sin(2 * math.pi * i / SEG)))
+    rim = [bm.verts.new((DIAL_R * math.cos(2 * math.pi * i / SEG), 0, DIAL_R * math.sin(2 * math.pi * i / SEG)))
            for i in range(SEG)]
-    centre = bm.verts.new((0, DIAL_Y, 0))
+    centre = bm.verts.new((0, 0, 0))
     for i in range(SEG):
-        j = (i + 1) % SEG
-        bm.faces.new((centre, rim[i], rim[j]))  # winding -> normal -Y
-    bmesh.ops.translate(bm, verts=bm.verts, vec=(0, -DIAL_Y, 0))
+        bm.faces.new((centre, rim[i], rim[(i + 1) % SEG]))
+    # centre cap over the hand stack (static, rotationally symmetric)
+    before = set(bm.faces)
+    top = HAND_Y[1] - DIAL_Y - 0.0007
+    cap = [(0.0, top)] + [(0.00085 * math.sin(math.pi / 2 * k / 6), top + 0.0005 * (1 - math.cos(math.pi / 2 * k / 6)))
+                          for k in range(1, 7)] + [(0.00085, 0.0), (0.0, 0.0)]
+    lathe(bm, cap, segments=48)
+    for face in bm.faces:
+        if face not in before:
+            face.material_index = 1
     ob = new_object("Dial", bm, location=(0, DIAL_Y, 0), material=mat)
+    ob.data.materials.append(silver)
     for p in ob.data.polygons:
-        p.use_smooth = False
+        p.use_smooth = p.material_index == 1
     planar_uv(ob, DIAL_R)
     return ob
 
 
-def ring_pts(cx, cz, r_out, r_in, n=20):
-    """Annulus as convex quads (a pierced loop in a hand)."""
-    quads = []
-    for i in range(n):
-        a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
-        quads.append([(cx + r_in * math.cos(a), cz + r_in * math.sin(a)),
-                      (cx + r_out * math.cos(a), cz + r_out * math.sin(a)),
-                      (cx + r_out * math.cos(b), cz + r_out * math.sin(b)),
-                      (cx + r_in * math.cos(b), cz + r_in * math.sin(b))])
-    return quads
+# ---------------------------------------------------------------- hands (raster -> contour -> mesh)
+HAND_PX = 0.0007  # raster cell in dial radii
 
 
-def build_hand(name, y, parts, mat):
-    bm = bmesh.new()
-    s = HAND_SCALE
-    for pts in parts:
-        extruded_poly(bm, [(x * s, z * s) for x, z in pts], 0.0, 0.00025)
-    return new_object(name, bm, location=(0, y, 0), material=mat)
+def hand_mask(length, c, s, needle_w):
+    """Louis XV hand like the reference: collar, tapered stem, pierced loop with curls and spurs,
+    a small lozenge, then a long needle. Units: dial radii, +z = 12 o'clock."""
+    x0, z0 = -0.16, -0.08
+    xs = x0 + HAND_PX * (np.arange(int(0.32 / HAND_PX)) + 0.5)
+    zs = z0 + HAND_PX * (np.arange(int((length + 0.12) / HAND_PX)) + 0.5)
+    X, Z = np.meshgrid(xs, zs)
+    F = np.zeros(X.shape, np.float32)
+    aa = lambda d: np.clip(d / HAND_PX + 0.5, 0, 1)
+
+    def add(v):
+        np.maximum(F, v, out=F)
+
+    def disk(cx, cz, r):
+        add(aa(r - np.hypot(X - cx, Z - cz)))
+
+    def ring(cx, cz, ro, ri):
+        d = np.hypot(X - cx, Z - cz)
+        add(np.minimum(aa(ro - d), aa(d - ri)))
+
+    def taper(za, zb, wa, wb):
+        t = np.clip((Z - za) / (zb - za), 0, 1)
+        w = wa + (wb - wa) * t
+        add(np.minimum(aa(w / 2 - np.abs(X)), np.minimum(aa(Z - za), aa(zb - Z))))
+
+    def poly(pts):
+        m = np.ones(X.shape, np.float32)
+        area = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+                   for i in range(len(pts)))
+        sg = 1 if area > 0 else -1
+        for i in range(len(pts)):
+            (ax, az), (bx, bz) = pts[i], pts[(i + 1) % len(pts)]
+            ln = math.hypot(bx - ax, bz - az)
+            m = np.minimum(m, aa(sg * ((bx - ax) * (Z - az) - (bz - az) * (X - ax)) / ln))
+        add(m)
+
+    disk(0, 0, 0.065)                                   # collar
+    taper(0, c - 0.03 * s, 0.034 * s, 0.022 * s)       # stem
+    ring(0, c, 0.050 * s, 0.031 * s)                   # pierced loop
+    for sd in (-1, 1):
+        ring(sd * 0.052 * s, c + 0.028 * s, 0.025 * s, 0.012 * s)   # curls
+        poly([(sd * 0.030 * s, c - 0.036 * s), (sd * 0.078 * s, c - 0.060 * s), (sd * 0.044 * s, c - 0.008 * s)])
+        poly([(sd * 0.060 * s, c + 0.046 * s), (sd * 0.088 * s, c + 0.070 * s), (sd * 0.068 * s, c + 0.024 * s)])
+    poly([(0, c + 0.040 * s), (0.026 * s, c + 0.078 * s), (0, c + 0.118 * s), (-0.026 * s, c + 0.078 * s)])  # lozenge
+    taper(c + 0.10 * s, length - 0.035, needle_w, needle_w * 0.45)
+    poly([(-needle_w * 0.225, length - 0.036), (needle_w * 0.225, length - 0.036), (0, length)])
+    return F, x0, z0
+
+
+def contours(F, iso=0.5):
+    """Marching squares -> closed loops in (row, col) grid coordinates."""
+    F = np.pad(F, 1)
+    b = (F > iso).astype(np.uint8)
+    idx = b[:-1, :-1] | (b[:-1, 1:] << 1) | (b[1:, 1:] << 2) | (b[1:, :-1] << 3)
+    T = lambda i, j: ("h", i, j)
+    Rr = lambda i, j: ("v", i, j + 1)
+    B = lambda i, j: ("h", i + 1, j)
+    L = lambda i, j: ("v", i, j)
+    table = {1: [(T, L)], 2: [(T, Rr)], 3: [(L, Rr)], 4: [(Rr, B)], 5: [(T, L), (Rr, B)], 6: [(T, B)],
+             7: [(L, B)], 8: [(L, B)], 9: [(T, B)], 10: [(T, Rr), (L, B)], 11: [(Rr, B)], 12: [(L, Rr)],
+             13: [(T, Rr)], 14: [(T, L)]}
+    adj = {}
+    for i, j in zip(*np.nonzero((idx > 0) & (idx < 15))):
+        for e0, e1 in table[int(idx[i, j])]:
+            k0, k1 = e0(i, j), e1(i, j)
+            adj.setdefault(k0, []).append(k1)
+            adj.setdefault(k1, []).append(k0)
+
+    def point(k):
+        kind, i, j = k
+        if kind == "h":
+            a, c = F[i, j], F[i, j + 1]
+            return (i, j + (iso - a) / (c - a))
+        a, c = F[i, j], F[i + 1, j]
+        return (i + (iso - a) / (c - a), j)
+
+    loops, seen = [], set()
+    for start in adj:
+        if start in seen:
+            continue
+        loop, prev, cur = [], None, start
+        while cur not in seen:
+            seen.add(cur)
+            loop.append(point(cur))
+            nxt = [k for k in adj[cur] if k != prev and k not in seen]
+            if not nxt:
+                break
+            prev, cur = cur, nxt[0]
+        if len(loop) > 4:
+            loops.append(loop)
+    return loops
+
+
+def build_hand(name, y, length, c, s, needle_w, mat):
+    F, x0, z0 = hand_mask(length, c, s, needle_w)
+    cu = bpy.data.curves.new(name + "Outline", "CURVE")
+    cu.dimensions = "2D"
+    cu.fill_mode = "BOTH"
+    cu.extrude = 0.000125
+    for loop in contours(F):
+        pts, last = [], None
+        for row, col in loop:  # (row, col) in padded grid
+            p = ((x0 + (col - 0.5) * HAND_PX) * DIAL_R, (z0 + (row - 0.5) * HAND_PX) * DIAL_R)
+            if last is None or math.hypot(p[0] - last[0], p[1] - last[1]) > 0.0035 * DIAL_R:
+                pts.append(p)
+                last = p
+        if len(pts) < 4:
+            continue
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(pts) - 1)
+        for k, (px_, pz) in enumerate(pts):
+            sp.points[k].co = (px_, pz, 0, 1)
+        sp.use_cyclic_u = True
+    tmp = bpy.data.objects.new(name + "Tmp", cu)
+    bpy.context.scene.collection.objects.link(tmp)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+    bpy.data.objects.remove(tmp, do_unlink=True)
+    bpy.data.curves.remove(cu)
+    me.transform(Matrix.Rotation(math.pi / 2, 4, "X"))  # curve plane XY -> dial plane XZ
+    me.name = name
+    ob = bpy.data.objects.new(name, me)
+    ob.location = (0, y, 0)
+    bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(mat)
+    return ob
 
 
 def build_hands(mat):
-    """Louis XV style hands: pierced loops near the boss, scrolled spade near the tip."""
-    hour = build_hand("HourHand", HAND_Y[0], [
-        circle_pts(0, 0, 0.0013),
-        [(-0.00040, -0.0020), (0.00040, -0.0020), (0.00040, 0.0080), (-0.00040, 0.0080)],
-        *ring_pts(0, 0.0046, 0.0013, 0.0007),
-        *ring_pts(-0.0011, 0.0060, 0.0007, 0.0003, 14), *ring_pts(0.0011, 0.0060, 0.0007, 0.0003, 14),
-        lozenge_pts(0.0068, 0.0102, 0.0024),
-        [(-0.00028, 0.0100), (0.00028, 0.0100), (0.0, 0.0116)],
-    ], mat)
-    minute = build_hand("MinuteHand", HAND_Y[1], [
-        circle_pts(0, 0, 0.0011),
-        [(-0.00030, -0.0026), (0.00030, -0.0026), (0.00030, 0.0130), (-0.00030, 0.0130)],
-        *ring_pts(0, 0.0058, 0.0011, 0.0006),
-        *ring_pts(-0.0009, 0.0072, 0.0006, 0.00025, 14), *ring_pts(0.0009, 0.0072, 0.0006, 0.00025, 14),
-        lozenge_pts(0.0125, 0.0152, 0.0016),
-        [(-0.00020, 0.0150), (0.00020, 0.0150), (0.0, 0.0172)],
-    ], mat)
-    second = build_hand("SecondHand", HAND_Y[2], [
-        circle_pts(0, 0, 0.0008, 16),
-        circle_pts(0, -0.0036, 0.0007, 16),
-        [(-0.00012, -0.0042), (0.00012, -0.0042), (0.00012, 0.0185), (-0.00012, 0.0185)],
-        [(-0.00012, 0.0185), (0.00012, 0.0185), (0.0, 0.0192)],
-    ], mat)
+    hour = build_hand("HourHand", HAND_Y[0], 0.82, 0.31, 1.5, 0.026, mat)
+    minute = build_hand("MinuteHand", HAND_Y[1], 0.90, 0.42, 1.5, 0.020, mat)
+    # The reference has no seconds hand; the node stays for the rig contract (spec §9).
+    second = bpy.data.objects.new("SecondHand", None)
+    second.location = (0, HAND_Y[2], 0)
+    bpy.context.scene.collection.objects.link(second)
     return hour, minute, second
 
 
@@ -592,107 +825,35 @@ def build_glass(mat):
     prof = []
     for i in range(9):
         t = i / 8
-        r = (DIAL_R + 0.0006) * (1 - t)
-        prof.append((r, -H + 0.0010 - 0.0022 * math.sin(t * math.pi / 2)))
+        r = (FLANGE_R - 0.0002) * (1 - t)
+        prof.append((r, -H - 0.0002 - 0.0012 * math.sin(t * math.pi / 2)))
     inner = [(r, y + 0.0003) for r, y in reversed(prof)]
-    lathe(bm, prof + inner, segments=64)
+    lathe(bm, prof + inner, segments=96)
     return new_object("Glass", bm, smooth_angle=80, material=mat)
-
-
-# ---------------------------------------------------------------- ornament (Step 4)
-def normal_image(height, name, strength):
-    """Tangent-space normal map from a tiling height field (white = raised)."""
-    h, w = height.shape
-    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
-    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.5
-    n = np.stack([-dx * strength, -dy * strength, np.ones_like(height)], axis=2)
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    rgba = np.concatenate([n * 0.5 + 0.5, np.ones((h, w, 1))], axis=2).astype(np.float32)
-    img = bpy.data.images.new(name, w, h, alpha=False)
-    img.colorspace_settings.name = "Non-Color"
-    img.pixels.foreach_set(rgba.ravel())
-    img.filepath_raw = os.path.join(OUT_DIR, "textures", name + ".png")
-    img.file_format = "PNG"
-    img.save()
-    img.pack()
-    return img
-
-
-def acanthus_normal(path):
-    src = bpy.data.images.load(path, check_existing=True)
-    w, h = src.size
-    px = np.array(src.pixels[:], np.float32).reshape(h, w, src.channels)[..., :3].mean(axis=2)
-    for _ in range(3):  # soften generator noise so the relief reads as smooth repoussé
-        px = sum(np.roll(np.roll(px, dy, 0), dx, 1) for dy in (-2, 0, 2) for dx in (-2, 0, 2)) / 9
-    return normal_image(px, "ornament-normal", 6.0)
-
-
-def _band_uv(me, uv, poly, off, r0, r1, repeats, phase=0.0, axial=False):
-    cos = [me.vertices[me.loops[li].vertex_index].co + off for li in poly.loop_indices]
-    angs = [(math.atan2(co.x, co.z) / (2 * math.pi)) % 1.0 for co in cos]
-    if max(angs) - min(angs) > 0.5:  # polygon straddles the seam: unwrap
-        angs = [a + 1.0 if a < 0.5 else a for a in angs]
-    for li, co, ang in zip(poly.loop_indices, cos, angs):
-        v = 0.5 + co.y / (1.6 * H) if axial else (math.hypot(co.x, co.z) - r0) / (r1 - r0)
-        uv.data[li].uv = (ang * repeats + phase, v)
-
-
-def apply_ornament(case, lid, silver_rgb):
-    """Acanthus (approved heightmap) as a normal map; no extra geometry."""
-    if not os.path.exists(ORNAMENT):
-        print("ornament: no heightmap yet, skipped")
-        return
-    acanthus = material("SilverOrnament", silver_rgb, 1.0, 0.22, normal_image=acanthus_normal(ORNAMENT))
-    for ob in (case, lid):
-        me = ob.data
-        ia = len(me.materials)
-        me.materials.append(acanthus)
-        uv = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
-        off = ob.location.copy()  # matrix_world is not evaluated yet for new objects
-        for poly in me.polygons:
-            if poly.material_index != 0:  # keep glass / chapter ring
-                continue
-            c = poly.center + off
-            r, ny = math.hypot(c.x, c.z), poly.normal.y
-            if ob is case:
-                if BEZEL_IN < r < R + 0.0001 and ny < -0.35:  # front bezel (lid open view)
-                    _band_uv(me, uv, poly, off, BEZEL_IN, R, 10, 0.5)
-                elif R - 0.0002 < r < R + 0.0015 and abs(c.y) < H * 0.8 and abs(ny) < 0.35:  # side band
-                    _band_uv(me, uv, poly, off, 0, 1, 12, axial=True)
-                else:
-                    continue
-                poly.material_index = ia
-            else:
-                if ny > -0.3:
-                    continue
-                if LID_ACANTHUS[0] < r < LID_ACANTHUS[1]:
-                    _band_uv(me, uv, poly, off, *LID_ACANTHUS, 8, 0.5)
-                    poly.material_index = ia
-        print("ornament applied to", ob.name)
 
 
 # ---------------------------------------------------------------- main
 def build():
     reset_scene()
     silver_rgb = (0.80, 0.81, 0.84)
-    silver = material("Silver", silver_rgb, 1.0, 0.22)
-    dial_img = build_dial_image()
-    dial_mat = material("DialSilver", (1, 1, 1), 0.55, 0.35, image=dial_img)
+    silver = material("Silver", silver_rgb, 1.0, 0.18)
+    dial_mat = material("DialSilver", (1, 1, 1), 0.55, 0.35, image=build_dial_image())
     black = material("HandBlack", (0.012, 0.012, 0.014), 0.4, 0.3)
     glass = material("Glass", (1, 1, 1), 0.0, 0.02, transmission=1.0)
+    relief = Relief()
+    ornament = relief.material()
 
-    case = build_case(silver)
+    case = build_case_with_pendant(silver, ornament, relief)
     back = build_back(silver)
     chap_col, chap_nrm = build_lid_chapter_images()
     chapter = material("LidChapter", (1, 1, 1), 1.0, 0.34, image=chap_col, normal_image=chap_nrm)
-    lid = build_lid(silver, glass, chapter)
+    lid = build_lid(silver, glass, chapter, ornament)
     crown = build_crown(silver)
     bow = build_bow(silver)
     chain, top = build_chain(silver)
-    dial = build_dial(dial_mat)
+    dial = build_dial(dial_mat, silver)
     hands = build_hands(black)
     glass_ob = build_glass(glass)
-    apply_ornament(case, lid, silver_rgb)
 
     pivot = bpy.data.objects.new("PendulumPivot", None)
     pivot.empty_display_type = "PLAIN_AXES"
@@ -716,3 +877,6 @@ def export(path=os.path.join(OUT_DIR, "watch-raw.glb")):
 
 if globals().get("BUILD_WATCH_AUTORUN", True):
     build()
+    if "--export" in sys.argv:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT_DIR, "watch.blend"))
+        export()

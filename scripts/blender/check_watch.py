@@ -7,7 +7,7 @@ from mathutils import Vector
 
 REQUIRED = ["PendulumPivot", "Case", "Lid", "Crown", "Bow", "Chain", "Dial",
             "HourHand", "MinuteHand", "SecondHand", "Glass", "Back"]
-MAX_TRIS = 150000
+MAX_TRIS = 600000  # budget lifted for photo-matched detail (user, 2026-12-10)
 
 
 def tri_count(objs):
@@ -52,7 +52,7 @@ def check():
     orient = "fail"
     if not missing:
         dn = dial_normal(objs["Dial"])
-        hands = [objs[n] for n in ("HourHand", "MinuteHand", "SecondHand")]
+        hands = [objs[n] for n in ("HourHand", "MinuteHand", "SecondHand") if objs[n].type == "MESH"]
         centre = objs["Dial"].matrix_world.translation
         hands_ok = all(hand_dir(h).z > 0.95 for h in hands)
         centred = all(abs(h.matrix_world.translation.x - centre.x) < 1e-3 and
