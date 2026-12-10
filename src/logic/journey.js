@@ -9,7 +9,7 @@ export const SECTIONS = [
 
 export function buildLabels(n) {
   const L = { hero: 0, about: 1.2, zoom: 2.0 };
-  L['record-0'] = 2.6;
+  L['record-0'] = 3.0;
   for (let i = 1; i < n; i++) L[`record-${i}`] = L['record-0'] + i * 1.1;
   const last = L[`record-${n - 1}`];
   L.flip = last + 0.9;
