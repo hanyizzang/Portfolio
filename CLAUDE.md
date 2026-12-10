@@ -27,3 +27,4 @@
 | `3d-model.md` | 시계 모델 규격, 압축, Blender MCP | `src/three/**`, 모델 파일 |
 | `design.md` | 색, 글꼴, 언어, 콘텐츠 제약 | 스타일, UI, 장면, 데이터 |
 | `assets-and-secrets.md` | API 키, 에셋 라이선스, 배포 | `scripts/**`, `public/**` |
+| `captures.md` | 비교·확인 캡처를 Figma 기록 파일에 자동 저장 | 항상 (캡처 시 훅이 상기) |

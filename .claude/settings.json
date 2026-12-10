@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "mcp__Claude_Browser__computer|mcp__Claude_Browser__browser_batch|.*take_screenshot|mcp__computer-use__screenshot|mcp__computer-use__computer_batch|mcp__blender__look|Bash",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/capture-reminder.js\"" }
+        ]
+      }
+    ]
+  }
+}
