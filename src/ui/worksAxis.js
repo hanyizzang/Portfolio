@@ -26,7 +26,8 @@ export function createWorksAxis(svg) {
   };
 
   return {
-    update(h, m, { opacity, width, formed }) {
+    // anchor: the formed minute segment (spin-free) — the numeral stays put while the lines turn.
+    update(h, m, { opacity, width, tone, formed, anchor, numeralOpacity }) {
       if (opacity !== lastOpacity) { svg.style.opacity = String(opacity); lastOpacity = opacity; }
       svg.dataset.formed = String(formed && opacity >= 0.999);
       if (opacity <= 0) return;
@@ -34,10 +35,12 @@ export function createWorksAxis(svg) {
       put(minute, m);
       hour.setAttribute('stroke-width', width);
       minute.setAttribute('stroke-width', width);
+      svg.style.setProperty('--wa-tone', tone.toFixed(3));
       for (const c of [pinRing, pin]) { c.setAttribute('cx', m.cx); c.setAttribute('cy', m.cy); }
-      // numeral sits just past the far end of the axis line that points up (or left on portrait)
-      numeral.setAttribute('x', m.cx - Math.sin(m.angle) * (m.tail - 28));
-      numeral.setAttribute('y', m.cy + Math.cos(m.angle) * (m.tail - 34));
+      // numeral sits near the far end of the axis that points up (left on portrait)
+      numeral.setAttribute('x', anchor.cx - Math.sin(anchor.angle) * (anchor.tail - 28));
+      numeral.setAttribute('y', anchor.cy + Math.cos(anchor.angle) * (anchor.tail - 34));
+      numeral.style.opacity = numeralOpacity.toFixed(3);
     },
     setNumeral(text) { numeral.textContent = text; },
   };

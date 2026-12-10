@@ -19,7 +19,7 @@ export function posesFor(aspect) {
       about: { r: w(0.16), cx: 0.5, cy: 0.19, yaw: -0.55, lid: 1 },
       dial: { r: w(0.72), cx: 0.5, cy: 0.27, yaw: 0, lid: 1 },
       // WORKS: the camera pushes through the dial; the hands hand over to 2D lines
-      works: { r: w(2.6), cx: 0.5, cy: 0.42, yaw: 0, lid: 1 },
+      works: { r: w(2.6), cx: 0.5, cy: 0.46, yaw: 0, lid: 1 },
       back: { r: w(0.92 / 2 / 0.93), cx: 0.5, cy: 0.42, yaw: Math.PI, lid: 1 },
       end: { r: w(0.3), cx: 0.5, cy: 0.38, yaw: 2 * Math.PI, lid: 0 },
     }

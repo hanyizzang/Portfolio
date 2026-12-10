@@ -62,9 +62,10 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
   if (reducedMotion) tl.set(S, { pose: 3 }, r0 - 0.2);
   else movePose(3, L.about + 0.95, 0.7);
   tl.to(S, { handMix: 1, duration: 0.9, ease: 'power2.inOut' }, L.about + 0.4);
-  tl.to(S, { axisOn: 1, duration: 0.15 }, r0 - 0.75)
-    .to(S, { axis: 1, duration: reducedMotion ? 0.01 : 0.55, ease: 'power2.inOut' }, r0 - 0.7)
-    .to(canvas, { opacity: 0, duration: 0.3, ease: 'power1.in' }, r0 - 0.55);
+  // the room is dark and the axis formed (2.65) before the first record unfolds (2.58 → 3.0)
+  tl.to(canvas, { opacity: 0, duration: 0.35, ease: 'power1.in' }, r0 - 0.75)
+    .to(S, { axisOn: 1, duration: 0.1 }, r0 - 0.7)
+    .to(S, { axis: 1, duration: reducedMotion ? 0.01 : 0.3, ease: 'power2.inOut' }, r0 - 0.65);
 
   // Records unfold from the axis and fold back into it. The cover wipes away from the axis
   // (leftwards; upwards on portrait where the axis lies across), text lines rise out of masks.
@@ -75,8 +76,8 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
     if (reducedMotion) return fadeIn(layer, at);
     const lines = layer.querySelectorAll('.line-in');
     tl.fromTo(layer, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.01, immediateRender: false }, at)
-      .fromTo(layer.querySelector('.record-cover'), { clipPath: shut }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.45, ease: 'power3.out', immediateRender: false }, at)
-      .fromTo(lines, { yPercent: 110 }, { yPercent: 0, duration: 0.4, stagger: 0.03, ease: 'power3.out', immediateRender: false }, at + 0.05)
+      .fromTo(layer.querySelector('.record-cover'), { clipPath: shut }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.35, ease: 'power3.out', immediateRender: false }, at)
+      .fromTo(lines, { yPercent: 110 }, { yPercent: 0, duration: 0.3, stagger: { amount: 0.1 }, ease: 'power3.out', immediateRender: false }, at + 0.02)
       .fromTo(layer.querySelectorAll('.record-rule, .record-next'), { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, at + 0.15);
   };
   const fold = (layer, at) => {
@@ -88,11 +89,13 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
   };
   layers.forEach((layer, i) => {
     const at = L[`record-${i}`];
-    unfold(layer, at - 0.35);
-    fold(layer, at + 0.25);
+    // every unfold ends exactly on its label (0.42 long): a snapped stop never shows half a reveal.
+    // The first starts as late as that allows so the axis has nearly formed.
+    unfold(layer, at - 0.42);
+    fold(layer, at + 0.2);
     if (i === n - 1) return;
     if (reducedMotion) tl.set(S, { spin: i + 1 }, at + 0.6);
-    else tl.to(S, { spin: i + 1, duration: 0.5, ease: 'power2.inOut' }, at + 0.35);
+    else tl.to(S, { spin: i + 1, duration: 0.35, ease: 'power2.inOut' }, at + 0.5); // turns once the record has folded
   });
 
   // CONTACT: the watch turns over, the camera fills the frame with the back, the graver writes.
@@ -240,16 +243,26 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
     const on = S.axis > 0.001 && S.axisOn > 0.001;
     for (const k of ['hour', 'minute', 'second']) rig.hands[k].visible = !on;
     if (!axis) return;
-    if (S.axisOn <= 0) { axis.update(out.hour, out.minute, { opacity: 0, width: 3, formed: false }); return; }
+    if (S.axisOn <= 0) { axis.update(out.hour, out.minute, { opacity: 0 }); return; }
     if (w !== tw || h !== th) { targets = axisTargets(w, h); tw = w; th = h; }
     const spin = spinAngles(S.spin);
     for (const k of ['hour', 'minute']) {
       project(rig.hands[k], lens[k], w, h, seg[k]);
       Object.assign(goal[k], targets[k]);
       goal[k].angle += spin[k];
-      morphSegment(seg[k], goal[k], S.axis, out[k]);
+      morphSegment(seg[k], goal[k], S.axis, out[k], k === 'minute');
     }
-    axis.update(out.hour, out.minute, { opacity: S.axisOn, width: 3 - 2 * S.axis, formed: S.axis >= 0.999 });
+    // start as thick and dark as the steel hands at this zoom, end as a 1px silver hairline
+    const w0 = Math.max(3, seg.minute.len * 0.02);
+    const f = S.spin % 1;
+    axis.update(out.hour, out.minute, {
+      opacity: S.axisOn,
+      width: w0 + (1 - w0) * S.axis,
+      tone: S.axis,
+      formed: S.axis >= 0.999,
+      anchor: targets.minute,
+      numeralOpacity: S.axis * Math.max(0, 1 - Math.sin(Math.PI * f) * 4),
+    });
   }
 
   stage.onFrame(apply);

@@ -5,7 +5,7 @@ const TAU = Math.PI * 2;
 export function axisTargets(w, h) {
   if (w / h < 0.85) {
     // portrait: the axis lies down — hour to IX, minute across the full width
-    const cy = h * 0.42;
+    const cy = h * 0.46;
     return {
       hour: { cx: w / 2, cy, angle: -Math.PI / 2, len: w * 0.3, tail: 0 },
       minute: { cx: w / 2, cy, angle: Math.PI / 2, len: w / 2, tail: w / 2 },
@@ -19,10 +19,10 @@ export function axisTargets(w, h) {
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
-export function morphSegment(a, b, t, out = {}) {
-  let d = (b.angle - a.angle) % TAU;
-  if (d > Math.PI) d -= TAU;
-  if (d < -Math.PI) d += TAU;
+// Angles take the short way round; cw forces a clockwise turn (the minute hand never runs back).
+export function morphSegment(a, b, t, out = {}, cw = false) {
+  let d = (((b.angle - a.angle) % TAU) + TAU) % TAU;
+  if (!cw && d > Math.PI) d -= TAU;
   out.cx = lerp(a.cx, b.cx, t);
   out.cy = lerp(a.cy, b.cy, t);
   out.angle = a.angle + d * t;

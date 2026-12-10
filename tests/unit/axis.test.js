@@ -36,3 +36,11 @@ test('segmentEnds: angle 0 points up the screen', () => {
   expect(e.y2).toBeCloseTo(50);
   expect(e.y1).toBeCloseTo(110);
 });
+
+test('morphSegment cw always turns clockwise', () => {
+  const a = { cx: 0, cy: 0, angle: 0.01, len: 1, tail: 0 };
+  const b = { cx: 0, cy: 0, angle: Math.PI - 0.1 + 0.2, len: 1, tail: 0 }; // just past half a turn
+  const ccwTie = { ...a, angle: -0.01 };
+  expect(morphSegment(ccwTie, { ...b, angle: Math.PI }, 0.5, {}, true).angle).toBeGreaterThan(0);
+  expect(morphSegment(a, b, 0.5, {}, true).angle).toBeGreaterThan(0.01);
+});
