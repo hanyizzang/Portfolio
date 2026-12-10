@@ -30,6 +30,32 @@ function scratchTexture() {
   return t;
 }
 
+// Anisotropy direction (RG, tangent space) pointing away from the dial centre, strength in B.
+function sunburstTexture() {
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  const img = g.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const dx = x + 0.5 - s / 2;
+      const dy = y + 0.5 - s / 2;
+      const len = Math.hypot(dx, dy) || 1;
+      const i = (y * s + x) * 4;
+      img.data[i] = (dx / len * 0.5 + 0.5) * 255;
+      img.data[i + 1] = (dy / len * 0.5 + 0.5) * 255;
+      img.data[i + 2] = 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = false; // glTF UV space
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
 // Real silver reflectance is a near-neutral white (F0 ≈ 0.97, 0.96, 0.92 linear); a hint
 // cooler here to sit with the navy palette (--color-silver).
 const SILVER = new THREE.Color().setRGB(0.93, 0.93, 0.95, THREE.LinearSRGBColorSpace);
@@ -55,19 +81,23 @@ export function upgradeMaterials(root, renderer) {
           map: m.map,
           normalMap: m.normalMap,
           normalScale: m.normalScale?.clone().multiplyScalar(m.name === 'Silver' ? 1 : 1.25),
-          metalness: 1,
-          roughness: m.name === 'Silver' ? 0.17 : 0.26, // engraved areas a touch softer: no sparkle aliasing
+          // relief: half-metal so the photo's own chasing and shading (in the map) reads as it was shot
+          metalness: m.name === 'SilverOrnament' ? 0.45 : 1,
+          // relief is satin: sharp reflections on chased forms read as black noise in a dark room
+          roughness: m.name === 'Silver' ? 0.17 : m.name === 'SilverOrnament' ? 0.4 : 0.26,
           roughnessMap: hasUv ? scratches : null,
-          envMapIntensity: 1.45,
+          envMapIntensity: m.name === 'SilverOrnament' ? 3.2 : 1.45,
           side: THREE.DoubleSide, // lid and case shells are open meshes
         });
         if (m.map) out.color.copy(SILVER);
         break;
       }
       case 'DialSilver':
+        // Sunburst finish: radial brushing makes the light fold into a bow-tie across the dial.
         out = new THREE.MeshPhysicalMaterial({
-          name: m.name, map: m.map, color: 0xffffff, metalness: 0.45, roughness: 0.42,
-          sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xdfe3ec), envMapIntensity: 0.9,
+          name: m.name, map: m.map, color: 0xffffff, metalness: 0.7, roughness: 0.34, // dial
+          anisotropy: 0.75, anisotropyMap: typeof document !== 'undefined' ? sunburstTexture() : null,
+          envMapIntensity: 1.55,
         });
         break;
       case 'HandBlack':
@@ -94,12 +124,15 @@ export function upgradeMaterials(root, renderer) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.material = Array.isArray(o.material) ? o.material.map((m) => convert(m, o)) : convert(o.material, o);
-    // The lid window is seen against the dark room: a white body reads as a flat grey disc.
-    // Near-black body so only the reflections show, like real crystal.
+    // Lid window: a domed crystal over the dial. A faint cool body plus strong reflections so it
+    // reads as glass (a curved highlight sliding over it), not an empty hole.
     if (o.material.name === 'Glass' && o.parent?.name === 'Lid') {
       o.material = o.material.clone();
-      o.material.color.set(0x05060a);
-      o.material.opacity = 0.35;
+      o.material.color.set(0xc9d2e3);
+      o.material.opacity = 0.2;
+      o.material.envMapIntensity = 3.2;
+      o.material.clearcoat = 1;
+      o.material.clearcoatRoughness = 0.02;
     }
   });
 }
