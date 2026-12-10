@@ -5,20 +5,25 @@ import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
 import { buildLabels, sceneAt, recordAt, sectionAt } from '../logic/journey.js';
 import { posesFor, lerpPose, cameraForPose, POSE_ORDER } from '../logic/framing.js';
 import { handAngles, hourSlots, scriptedHands, mixHands, beatSecond } from '../logic/clock.js';
+import { axisTargets, morphSegment, spinAngles } from '../logic/axis.js';
 import { setScene, setRecord } from '../state.js';
+import { roman } from '../ui/layers.js';
 
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 
 const v = new THREE.Vector3();
+const tip = new THREE.Vector3();
 
 // ④⑤⑥⑦ The master timeline (spec §8): camera pose, hands, DOM layers and sound cues all
 // hang off one scrubbed timeline. Scroll is the only clock; state S is what it animates.
-export function createJourney({ stage, rig, audio, records, headline, engraving, lidState, reducedMotion, nav }) {
+export function createJourney({ stage, rig, audio, records, headline, engraving, lidState, reducedMotion, nav, axis }) {
   const L = buildLabels(records.length);
-  const slots = hourSlots(records.length).map((h) => (h / 12) * Math.PI * 2); // unwrapped: XII = 2π
+  const numerals = hourSlots(records.length).map(roman); // the record hours live on as the axis numeral
   const n = records.length;
   const last = L[`record-${n - 1}`];
-  const S = { pose: 0, heroW: 1, head: 1, handMix: 0, hour: slots[0], reveal: 0, lid: 1 };
+  // hour: scripted hands meet at XII before they turn into the axis; axis: 3D hands → 2D lines morph;
+  // axisOn: line opacity; spin: record index (the lines turn between records).
+  const S = { pose: 0, heroW: 1, head: 1, handMix: 0, hour: Math.PI * 2, reveal: 0, lid: 1, axis: 0, axisOn: 0, spin: 0 };
   const canvas = stage.renderer.domElement;
   const about = document.getElementById('about');
   const contact = document.getElementById('contact');
@@ -49,30 +54,40 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
   fadeIn(about, L.about - 0.45, 0.45);
   tl.from(about.querySelectorAll('.about-inner > *'), { y: reducedMotion ? 0 : 24, opacity: 0, duration: 0.3, stagger: 0.03, ease: 'power2.out', immediateRender: false }, L.about - 0.4);
 
-  // ABOUT → WORKS: zoom into the dial; hands sweep back from now to the first record's hour.
+  // ABOUT → WORKS: zoom into the dial, hands meet at XII, then the camera pushes through the dial
+  // while the hands hand over to the 2D axis and the room goes dark (spec 2026-12-10 work layout).
+  const r0 = L['record-0'];
   fadeOut(about, L.about + 0.25);
-  movePose(2, L.about + 0.35, 0.85);
+  movePose(2, L.about + 0.35, 0.6);
+  if (reducedMotion) tl.set(S, { pose: 3 }, r0 - 0.2);
+  else movePose(3, L.about + 0.95, 0.7);
   tl.to(S, { handMix: 1, duration: 0.9, ease: 'power2.inOut' }, L.about + 0.4);
+  tl.to(S, { axisOn: 1, duration: 0.15 }, r0 - 0.75)
+    .to(S, { axis: 1, duration: reducedMotion ? 0.01 : 0.55, ease: 'power2.inOut' }, r0 - 0.7)
+    .to(canvas, { opacity: 0, duration: 0.3, ease: 'power1.in' }, r0 - 0.55);
 
   layers.forEach((layer, i) => {
     const at = L[`record-${i}`];
     fadeIn(layer, at - 0.35);
     if (i < n - 1) {
       fadeOut(layer, at + 0.25);
-      tl.to(S, { hour: slots[i + 1], duration: L[`record-${i + 1}`] - at - 0.35, ease: 'power2.inOut' }, at + 0.3);
+      if (reducedMotion) tl.set(S, { spin: i + 1 }, at + 0.6);
+      else tl.to(S, { spin: i + 1, duration: 0.5, ease: 'power2.inOut' }, at + 0.35);
     } else {
       fadeOut(layer, at + 0.25);
     }
   });
 
   // CONTACT: the watch turns over, the camera fills the frame with the back, the graver writes.
-  movePose(3, last + 0.4, 1.1);
+  tl.to(S, { axisOn: 0, duration: 0.25 }, last + 0.3)
+    .to(canvas, { opacity: 1, duration: 0.3 }, last + 0.4);
+  movePose(4, last + 0.4, 1.1);
   fadeIn(contact, L.back - 0.9, 0.3);
   tl.to(S, { reveal: 1, duration: 0.85 }, L.back - 0.9);
 
   // END: back to the front, hands return to now, lid snaps shut.
   fadeOut(contact, L.back + 0.25, 0.25);
-  movePose(4, L.back + 0.2, 0.9);
+  movePose(5, L.back + 0.2, 0.9);
   tl.to(S, { handMix: 0, duration: 0.8, ease: 'power2.inOut' }, L.back + 0.3)
     .to(S, { lid: 0, duration: 0.2, ease: 'power3.in' }, L.back + 0.95);
   fadeIn(restart, L.back + 1.0, 0.3);
@@ -131,6 +146,7 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
       setRecord(r);
       nav?.setRecord(r);
     }
+    if (r !== null) axis?.setNumeral(numerals[r]);
     const sec = sectionAt(t, L);
     if (sec !== section) { section = sec; nav?.setSection(sec); }
     if (Math.abs(S.reveal - lastReveal) > 1e-4) revealMoved = performance.now();
@@ -158,6 +174,7 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
     real.second = beatSecond(real.second);
     mixHands(real, scriptedHands(S.hour, real.second), S.handMix, hands);
     rig.setHandAngles(hands);
+    updateAxis(w, h);
 
     headline?.setOpacity(S.head * lidState.head);
     headline?.setRise(reducedMotion ? 0 : (1 - S.head) * 0.04);
@@ -173,6 +190,51 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
     if (writing) audio.loop('engrave', { volume: 0.5, fadeMs: 120 });
     else audio.stop('engrave', 220);
   }
+  // ---- WORKS axis: project the 3D hands to screen px and morph them into the axis ----
+  const handLen = (o) => {
+    let m = 0;
+    o.traverse((c) => {
+      if (!c.geometry) return;
+      c.geometry.computeBoundingBox();
+      if (c !== o) return void (m = Math.max(m, c.position.y + c.geometry.boundingBox.max.y * c.scale.y));
+      m = Math.max(m, c.geometry.boundingBox.max.y);
+    });
+    return m;
+  };
+  const lens = { hour: handLen(rig.hands.hour), minute: handLen(rig.hands.minute) };
+  const seg = { hour: {}, minute: {} };
+  const goal = { hour: {}, minute: {} };
+  const out = { hour: {}, minute: {} };
+  let targets = null;
+  let tw = 0;
+  let th = 0;
+  function project(hand, len, w, h, o) {
+    hand.getWorldPosition(v).project(stage.camera);
+    tip.set(0, len, 0);
+    hand.localToWorld(tip).project(stage.camera);
+    o.cx = (v.x + 1) * 0.5 * w; o.cy = (1 - v.y) * 0.5 * h;
+    const dx = (tip.x - v.x) * 0.5 * w;
+    const dy = (v.y - tip.y) * 0.5 * h;
+    o.angle = Math.atan2(dx, -dy); o.len = Math.hypot(dx, dy); o.tail = 0;
+  }
+  function updateAxis(w, h) {
+    // ponytail: the 3D hands are switched off instead of fading their materials; the canvas fade
+    // and the exactly overlaid SVG lines hide the cut. Fade materials if a seam ever shows.
+    const on = S.axis > 0.001 && S.axisOn > 0.001;
+    for (const k of ['hour', 'minute', 'second']) rig.hands[k].visible = !on;
+    if (!axis) return;
+    if (S.axisOn <= 0) { axis.update(out.hour, out.minute, { opacity: 0, width: 3, formed: false }); return; }
+    if (w !== tw || h !== th) { targets = axisTargets(w, h); tw = w; th = h; }
+    const spin = spinAngles(S.spin);
+    for (const k of ['hour', 'minute']) {
+      project(rig.hands[k], lens[k], w, h, seg[k]);
+      Object.assign(goal[k], targets[k]);
+      goal[k].angle += spin[k];
+      morphSegment(seg[k], goal[k], S.axis, out[k]);
+    }
+    axis.update(out.hour, out.minute, { opacity: S.axisOn, width: 3 - 2 * S.axis, formed: S.axis >= 0.999 });
+  }
+
   stage.onFrame(apply);
   apply();
 

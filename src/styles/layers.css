@@ -131,6 +131,18 @@ body[data-scene='loading'] .crown-hit { transform: translate(50vw, 50vh); }
   .about h2 { font-size: 24px; }
 }
 
+/* ⑤ WORKS axis: the hands become the dividing line */
+.works-axis { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; }
+.works-axis line { stroke: var(--color-silver); stroke-linecap: round; }
+.works-axis .wa-pin-ring { fill: var(--color-bg); stroke: var(--color-silver); stroke-width: 1; }
+.works-axis .wa-pin { fill: var(--color-silver); }
+.works-axis .wa-numeral {
+  font-family: var(--font-serif-en); font-style: italic; font-size: 15px; letter-spacing: 0.1em;
+  fill: var(--color-silver-dim); dominant-baseline: central;
+  /* knock the line out behind the numeral */
+  paint-order: stroke; stroke: var(--color-bg); stroke-width: 10px; stroke-linejoin: round;
+}
+
 /* ⑤ Records */
 .records { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
 .record-layer {
