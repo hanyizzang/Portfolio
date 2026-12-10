@@ -2,8 +2,9 @@
 // 2D lines. Segment = { cx, cy, angle, len, tail } in screen px; angle 0 = up, clockwise positive.
 const TAU = Math.PI * 2;
 
-export function axisTargets(w, h) {
-  if (w / h < 0.85) {
+// portrait: pass the layout's own media-query result so axis and CSS agree (narrow landscape too).
+export function axisTargets(w, h, portrait = w / h < 0.85) {
+  if (portrait) {
     // portrait: the axis lies down — hour to IX, minute across the full width
     const cy = h * 0.46;
     return {

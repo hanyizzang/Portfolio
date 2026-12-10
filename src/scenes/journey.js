@@ -35,14 +35,15 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
   scroller.style.height = `${(L.end + 1) * 100}vh`;
 
   const tl = gsap.timeline({ defaults: { ease: 'none' }, paused: true });
+  gsap.set(canvas, { '--dim': 0, '--cut': 1 });
 
   // Camera moves; with reduced motion they become a quick cut hidden by a crossfade.
   const movePose = (to, at, dur) => {
     if (!reducedMotion) { tl.to(S, { pose: to, duration: dur, ease: 'power3.inOut' }, at); return; }
     const mid = at + dur / 2;
-    tl.to(canvas, { opacity: 0, duration: 0.15 }, mid - 0.15)
+    tl.to(canvas, { '--cut': 0, duration: 0.15 }, mid - 0.15)
       .to(S, { pose: to, duration: 0.01 }, mid)
-      .to(canvas, { opacity: 1, duration: 0.15 }, mid + 0.02);
+      .to(canvas, { '--cut': 1, duration: 0.15 }, mid + 0.02);
   };
   const fadeIn = (el, at, dur = 0.35) => tl.fromTo(el, { autoAlpha: 0, y: reducedMotion ? 0 : 36 }, { autoAlpha: 1, y: 0, duration: dur, ease: 'power2.out', immediateRender: false }, at);
   const fadeOut = (el, at, dur = 0.3) => tl.to(el, { autoAlpha: 0, y: reducedMotion ? 0 : -28, duration: dur, ease: 'power2.in' }, at);
@@ -63,14 +64,15 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
   else movePose(3, L.about + 0.95, 0.7);
   tl.to(S, { handMix: 1, duration: 0.9, ease: 'power2.inOut' }, L.about + 0.4);
   // the room is dark and the axis formed (2.65) before the first record unfolds (2.58 → 3.0)
-  tl.to(canvas, { opacity: 0, duration: 0.35, ease: 'power1.in' }, r0 - 0.75)
+  tl.to(canvas, { '--dim': 1, duration: 0.35, ease: 'power1.in' }, r0 - 0.75)
     .to(S, { axisOn: 1, duration: 0.1 }, r0 - 0.7)
     .to(S, { axis: 1, duration: reducedMotion ? 0.01 : 0.3, ease: 'power2.inOut' }, r0 - 0.65);
 
   // Records unfold from the axis and fold back into it. The cover wipes away from the axis
   // (leftwards; upwards on portrait where the axis lies across), text lines rise out of masks.
   // ponytail: orientation is read once; a rotate mid-visit keeps the old wipe direction until reload.
-  const portrait = matchMedia('(max-width: 720px), (max-aspect-ratio: 85/100)').matches;
+  const portraitMq = matchMedia('(max-width: 720px), (max-aspect-ratio: 85/100)'); // same query as layers.css
+  const portrait = portraitMq.matches;
   const shut = portrait ? 'inset(100% 0% 0% 0%)' : 'inset(0% 0% 0% 100%)';
   const unfold = (layer, at) => {
     if (reducedMotion) return fadeIn(layer, at);
@@ -100,7 +102,7 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
 
   // CONTACT: the watch turns over, the camera fills the frame with the back, the graver writes.
   tl.to(S, { axisOn: 0, duration: 0.25 }, last + 0.3)
-    .to(canvas, { opacity: 1, duration: 0.3 }, last + 0.4);
+    .to(canvas, { '--dim': 0, duration: 0.3 }, last + 0.4);
   movePose(4, last + 0.4, 1.1);
   fadeIn(contact, L.back - 0.9, 0.3);
   tl.to(S, { reveal: 1, duration: 0.85 }, L.back - 0.9);
@@ -244,7 +246,7 @@ export function createJourney({ stage, rig, audio, records, headline, engraving,
     for (const k of ['hour', 'minute', 'second']) rig.hands[k].visible = !on;
     if (!axis) return;
     if (S.axisOn <= 0) { axis.update(out.hour, out.minute, { opacity: 0 }); return; }
-    if (w !== tw || h !== th) { targets = axisTargets(w, h); tw = w; th = h; }
+    if (w !== tw || h !== th) { targets = axisTargets(w, h, portraitMq.matches); tw = w; th = h; }
     const spin = spinAngles(S.spin);
     for (const k of ['hour', 'minute']) {
       project(rig.hands[k], lens[k], w, h, seg[k]);

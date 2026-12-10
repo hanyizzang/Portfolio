@@ -58,3 +58,30 @@ test('unknown slug shows 404', async ({ page }) => {
   await page.goto('./work/nope/');
   await expect(page.locator('[data-404]')).toBeVisible();
 });
+
+test('keyboard Next keeps focus on the next record', async ({ page }) => {
+  await bootHero(page);
+  await toRecord(page, 0);
+  await page.locator('.record-layer[data-index="0"] .record-next-btn').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-record', '1', { timeout: 8000 });
+  await expect(page.locator('.record-layer[data-index="1"] .record-next-btn')).toBeFocused({ timeout: 8000 });
+});
+
+test('restart fades the canvas in from dark, not from a snap', async ({ page }) => {
+  await bootHero(page);
+  await page.evaluate(() => window.__debug.journey.goToLabel('end', { instant: true }));
+  // read the canvas in the very frame the jump lands, before the fade-in has moved
+  const v = await page.evaluate(() => new Promise((resolve) => {
+    const c = window.__debug.stage.renderer.domElement;
+    new MutationObserver((_, mo) => {
+      if (document.body.dataset.scene !== 'hero') return;
+      mo.disconnect();
+      resolve({ fade: Number(c.style.getPropertyValue('--fade')), dim: Number(c.style.getPropertyValue('--dim')), opacity: c.style.opacity });
+    }).observe(document.body, { attributes: true, attributeFilter: ['data-scene'] });
+    document.getElementById('restart').click();
+  }));
+  expect(v.fade).toBeLessThan(0.5);
+  expect(v.dim).toBe(0);
+  await expect.poll(() => page.evaluate(() => getComputedStyle(window.__debug.stage.renderer.domElement).opacity)).toBe('1');
+});

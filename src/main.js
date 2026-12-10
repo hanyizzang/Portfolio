@@ -55,10 +55,13 @@ function start() {
   const recordRoot = document.getElementById('record');
   // the detail page entry is on hold (2026-12-10): Next walks the records, the last one leads to Contact
   const n = records.length;
-  const onNext = (i) => (i < n - 1 ? app?.journey.goToRecord(i + 1) : app?.journey.goToLabel('back'));
+  // keep keyboard focus moving with the reader: the pressed button's layer folds away
+  const focusRecord = (i) => document.querySelector(`.record-layer[data-index="${i}"] .record-next-btn`)?.focus({ preventScroll: true });
+  const goRecord = (i) => app?.journey.goToRecord(i).then(() => focusRecord(i));
+  const onNext = (i) => (i < n - 1 ? goRecord(i + 1) : app?.journey.goToLabel('back'));
   records.forEach((r, i) => recordRoot.append(renderRecordLayer(r, i, n, { onNext, nextTitle: records[i + 1]?.title ?? null })));
   renderContact(profile);
-  renderWorksList(records, (i) => app?.journey.goToRecord(i));
+  renderWorksList(records, goRecord);
 
   window.addEventListener('popstate', () => {
     const route = parseRoute(location.pathname, BASE, slugs);
@@ -227,13 +230,13 @@ function mountRestart({ stage, journey, lidState }) {
   btn.addEventListener('click', () => {
     const canvas = stage.renderer.domElement;
     gsap.timeline()
-      .to(canvas, { opacity: 0, duration: reducedMotion ? 0.01 : 0.45, ease: 'power2.in' })
+      .to(canvas, { '--fade': 0, duration: reducedMotion ? 0.01 : 0.45, ease: 'power2.in' })
       .add(() => {
         lidState.intro = 0;
         journey.goToLabel('hero', { instant: true });
         audio.play('lidOpen', { throttleMs: 400 });
       })
       .to(lidState, { intro: 1, duration: 0.6, ease: 'back.out(1.6)' })
-      .to(canvas, { opacity: 1, duration: 0.6, ease: 'power2.out' }, '<');
+      .to(canvas, { '--fade': 1, duration: 0.6, ease: 'power2.out' }, '<');
   });
 }

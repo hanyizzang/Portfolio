@@ -44,3 +44,9 @@ test('morphSegment cw always turns clockwise', () => {
   expect(morphSegment(ccwTie, { ...b, angle: Math.PI }, 0.5, {}, true).angle).toBeGreaterThan(0);
   expect(morphSegment(a, b, 0.5, {}, true).angle).toBeGreaterThan(0.01);
 });
+
+test('axisTargets honours an explicit portrait flag (narrow landscape)', () => {
+  const { minute } = axisTargets(700, 600, true);
+  expect(minute.angle).toBeCloseTo(Math.PI / 2);
+  expect(axisTargets(700, 600, false).minute.angle).toBeCloseTo(Math.PI);
+});
