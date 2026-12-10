@@ -1,4 +1,4 @@
-const SCENES = ['loading', 'intro', 'hero', 'zoom', 'record', 'back', 'end', 'work', 'fallback'];
+const SCENES = ['loading', 'intro', 'hero', 'about', 'zoom', 'record', 'back', 'end', 'work', 'fallback'];
 
 export function setScene(name) {
   if (!SCENES.includes(name)) throw new Error(`Unknown scene: ${name}`);

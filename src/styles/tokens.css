@@ -1,37 +1,35 @@
-@font-face {
-  font-family: 'Cormorant Garamond';
-  src: url('/fonts/CormorantGaramond-400.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Cormorant Garamond';
-  src: url('/fonts/CormorantGaramond-600.woff2') format('woff2');
-  font-weight: 600;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Noto Serif KR';
-  src: url('/fonts/NotoSerifKR-400.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Pretendard';
-  src: url('/fonts/Pretendard-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
+@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-300.woff2') format('woff2'); font-weight: 300; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-300i.woff2') format('woff2'); font-weight: 300; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-400i.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Noto Serif KR'; src: url('/fonts/NotoSerifKR-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Pretendard'; src: url('/fonts/Pretendard-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 
 :root {
   --color-bg: #0a0c14;
   --color-silver: #c9ccd3;
   --color-overlap-text: #0a0c14;
   --color-panel: #1a1c22;
+  --color-silver-dim: rgb(201 204 211 / 0.56);
+  --color-silver-faint: rgb(201 204 211 / 0.18);
+  --color-hairline: rgb(201 204 211 / 0.22);
+  --color-bg-veil: rgb(10 12 20 / 0.72);
 
+  --font-display: 'Cormorant Garamond', 'Noto Serif KR', serif;
   --font-serif-en: 'Cormorant Garamond', serif;
-  --font-serif-ko: 'Noto Serif KR', serif;
+  --font-serif-ko: 'Noto Serif KR', 'Cormorant Garamond', serif;
   --font-sans: 'Pretendard', system-ui, sans-serif;
+
+  /* Type scale: fluid, editorial contrast between huge display and tiny tracked labels. */
+  --text-label: 11px;
+  --text-small: 13px;
+  --text-body: clamp(14px, 0.9vw + 8px, 16px);
+  --text-lead: clamp(20px, 1.4vw + 12px, 30px);
+  --text-title: clamp(30px, 3.2vw + 12px, 64px);
+  --text-display: clamp(52px, 8vw, 148px);
+  --tracking-label: 0.24em;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -40,4 +38,8 @@
   --space-5: 40px;
   --space-6: 64px;
   --space-7: 104px;
+  --gutter: clamp(20px, 4vw, 56px);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }

@@ -15,3 +15,24 @@ test('hourSlots', () => {
   expect(() => hourSlots(5)).toThrow();
 });
 test('angleForHour(12) is 0', () => expect(angleForHour(12)).toBe(0));
+
+import { scriptedHands, mixHands, normalizeAngle, beatSecond } from '../../src/logic/clock.js';
+test('scripted hands: minute turns 12× the hour, lands on 12 at whole hours', () => {
+  const h = scriptedHands((3 / 12) * 2 * Math.PI, 1);
+  expect(normalizeAngle(h.minute)).toBeCloseTo(0);
+  expect(normalizeAngle(scriptedHands((3.5 / 12) * 2 * Math.PI, 1).minute)).toBeCloseTo(Math.PI);
+});
+test('mixHands blends real → scripted', () => {
+  const out = {};
+  mixHands({ hour: 0, minute: 0, second: 1 }, { hour: 2, minute: 4, second: 1 }, 0.5, out);
+  expect(out).toEqual({ hour: 1, minute: 2, second: 1 });
+});
+test('normalizeAngle folds 2π to 0', () => {
+  expect(normalizeAngle(2 * Math.PI)).toBe(0);
+  expect(normalizeAngle(2 * Math.PI - 1e-7)).toBe(0);
+  expect(normalizeAngle(-Math.PI / 2)).toBeCloseTo(1.5 * Math.PI);
+});
+test('beatSecond steps 5 times per second', () => {
+  const step = (2 * Math.PI) / 60 / 5;
+  expect(beatSecond(step * 2.7)).toBeCloseTo(step * 2);
+});
