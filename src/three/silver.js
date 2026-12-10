@@ -56,9 +56,12 @@ function sunburstTexture() {
   return t;
 }
 
-// Real silver reflectance is a near-neutral white (F0 ≈ 0.97, 0.96, 0.92 linear); a hint
-// cooler here to sit with the navy palette (--color-silver).
-const SILVER = new THREE.Color().setRGB(0.93, 0.93, 0.95, THREE.LinearSRGBColorSpace);
+// Real silver reflectance: a near-neutral, faintly warm white (F0 ≈ 0.97, 0.96, 0.92 linear).
+// Matched to the reference photo, whose metal reads warm-neutral, never blue.
+const SILVER = new THREE.Color().setRGB(0.97, 0.955, 0.93, THREE.LinearSRGBColorSpace);
+
+// Lid chapter ring brightness (its map holds the engraving shading, which darkens it).
+const CHAPTER_GAIN = 1.2;
 
 export function upgradeMaterials(root, renderer) {
   const aniso = renderer?.capabilities.getMaxAnisotropy() ?? 4;
@@ -73,23 +76,23 @@ export function upgradeMaterials(root, renderer) {
     for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = aniso;
     switch (m.name) {
       case 'Silver':
-      case 'SilverOrnament':
+      case 'SilverAcanthus': // bezel and lid band: acanthus normal map on plain silver
       case 'LidChapter': {
         out = new THREE.MeshPhysicalMaterial({
           name: m.name,
           color: m.map ? 0xffffff : SILVER,
           map: m.map,
           normalMap: m.normalMap,
-          normalScale: m.normalScale?.clone().multiplyScalar(m.name === 'Silver' ? 1 : 1.25),
-          // relief: half-metal so the photo's own chasing and shading (in the map) reads as it was shot
-          metalness: m.name === 'SilverOrnament' ? 0.45 : 1,
-          // relief is satin: sharp reflections on chased forms read as black noise in a dark room
-          roughness: m.name === 'Silver' ? 0.17 : m.name === 'SilverOrnament' ? 0.4 : 0.26,
+          normalScale: m.normalScale?.clone().multiplyScalar(m.name === 'Silver' ? 1 : 0.9),
+          metalness: 1,
+          // polished silver: crisp reflections (higher roughness reads as aluminium, lower as glitter)
+          roughness: m.name === 'Silver' ? 0.07 : m.name === 'SilverAcanthus' ? 0.17 : 0.22,
           roughnessMap: hasUv ? scratches : null,
-          envMapIntensity: m.name === 'SilverOrnament' ? 3.2 : 1.45,
           side: THREE.DoubleSide, // lid and case shells are open meshes
         });
-        if (m.map) out.color.copy(SILVER);
+        // envMapIntensity is ignored with scene.environment (three overrides it), so brightness is set
+        // through the reflectance colour. Warm tint offsets the cool studio env (photo reads warm-neutral).
+        if (m.map) out.color.setRGB(1.0, 0.95, 0.9, THREE.LinearSRGBColorSpace).multiplyScalar(CHAPTER_GAIN);
         break;
       }
       case 'DialSilver':
@@ -103,7 +106,7 @@ export function upgradeMaterials(root, renderer) {
       case 'HandBlack':
         // Polished black steel: catches a thin glint as the hands sweep.
         out = new THREE.MeshPhysicalMaterial({
-          name: m.name, color: 0x050608, metalness: 0.85, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.4,
+          name: m.name, color: 0x24272e, metalness: 0.85, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.4,
         });
         break;
       case 'Glass':
@@ -126,6 +129,17 @@ export function upgradeMaterials(root, renderer) {
     o.material = Array.isArray(o.material) ? o.material.map((m) => convert(m, o)) : convert(o.material, o);
     // Lid window: a domed crystal over the dial. A faint cool body plus strong reflections so it
     // reads as glass (a curved highlight sliding over it), not an empty hole.
+    // Lid band: satin, so the closed lid glows softly instead of glittering (user, 2026-12-10).
+    if (o.name === 'Lid' || o.parent?.name === 'Lid') {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const swap = mats.map((m) => {
+        if (m.name !== 'SilverAcanthus') return m;
+        const c = m.clone();
+        c.roughness = 0.3;
+        return c;
+      });
+      o.material = Array.isArray(o.material) ? swap : swap[0];
+    }
     if (o.material.name === 'Glass' && o.parent?.name === 'Lid') {
       o.material = o.material.clone();
       o.material.color.set(0xc9d2e3);
