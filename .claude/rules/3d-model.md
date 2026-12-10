@@ -17,7 +17,7 @@ paths:
 - 회전 기준점: `Lid`는 경첩, 바늘 3개는 숫자판 중심, `PendulumPivot`은 체인 맨 위 끝.
 - 바늘 각도: 12시 = 0, 시계 방향 = 로컬 Z 음의 방향.
 - 체인은 통짜 메시 하나. 시계와 한 덩어리로 흔들림.
-- 예산(2026-12-10 사용자 결정으로 해제): 삼각형 60만, 텍스처 4K, 압축 후 `.glb` 20MB 상한. 케이스 문양은 `scripts/blender/ref_bezel.py`가 레퍼런스 사진(`assets-src/watch/reference-open.webp`)에서 추출한 높이·음영맵.
+- 예산(2026-12-10 사용자 결정으로 해제): 삼각형 60만, 텍스처 4K, 압축 후 `.glb` 20MB 상한. 열린 시계 베젤과 뚜껑 문양 띠는 이전 모델의 아칸서스(`acanthus-height.png` 노멀맵, 사용자 결정). 다이얼, 숫자, 용두, 고리 비율은 레퍼런스 사진(`assets-src/watch/reference-open.webp`) 기준.
 - 압축: `node scripts/optimize-model.mjs <in.glb>` (meshopt + KTX2). 결과는 `public/models/watch.glb`만 커밋.
 - 모델 교체 후 `validateWatch()` 누락 노드 0개 확인, `WATCH_CONFIG`(뚜껑 축, 각도) 재조정.
 - HDRI는 Poly Haven CC0만, 출처는 `public/env/LICENSES.md`.
