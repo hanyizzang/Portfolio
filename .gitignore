@@ -7,3 +7,4 @@ assets-src/
 *.blend
 *.blend1
 .claude/settings.local.json
+captures/
