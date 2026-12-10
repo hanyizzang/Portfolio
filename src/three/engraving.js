@@ -5,16 +5,19 @@ const S = 2048; // canvas size
 const R = S * 0.46; // usable circle radius on the canvas
 const MAX_LINES = 16;
 
-// ⑥ Back engraving (spec §5 ⑥). Name / intro / contacts laid out in a circle on a canvas,
-// applied as a decal conformed to the Back surface. uReveal sweeps line by line, left to
-// right, with a bright graver glow at the cutting edge — independent of glyph shapes, so
-// Korean works the same.
+// 뒷면 각인. 이름, 한 문장, 이메일을 원 안에 배치해 캔버스에 그리고, Back 표면을 따라 붙인 데칼에 입힘.
+// uReveal이 한 줄씩 왼쪽에서 오른쪽으로 쓸고 지나가며 조각칼 끝이 빛남. 글자 모양과 무관해서
+// 한글도 같은 방식으로 새겨짐.
+const SERIF = '"Bodoni Moda Variable", serif';
+const SANS = '"Instrument Sans Variable", "Pretendard Variable", sans-serif';
+
 export async function createEngraving(rig, profile, renderer) {
+  const sentence = profile.contact.engraving;
   await Promise.all([
-    document.fonts.load(`400 80px "Noto Serif KR"`, profile.name + profile.intro),
-    document.fonts.load(`italic 300 80px "Cormorant Garamond"`),
-    document.fonts.load(`400 80px "Cormorant Garamond"`),
-    document.fonts.load(`400 40px "Pretendard"`),
+    document.fonts.load(`italic 400 80px ${SERIF}`, profile.nameEn),
+    document.fonts.load(`400 80px ${SERIF}`, profile.email),
+    document.fonts.load(`500 40px "Instrument Sans Variable"`, profile.roleEn),
+    document.fonts.load(`500 40px "Pretendard Variable"`, sentence),
   ]).catch(() => {});
 
   const canvas = document.createElement('canvas');
@@ -42,20 +45,18 @@ export async function createEngraving(rig, profile, renderer) {
     lines.push({ x0: cx - w / 2 - 8, y0, x1: cx + w / 2 + 8, y1 });
     return w;
   };
-  const ornament = (y, half) => {
-    // short graduated rule with a centre diamond
+  // 눈금자: 가는 선 위에 분 눈금, 다섯 칸마다 긴 눈금
+  const rule = (y, half) => {
     g.lineWidth = 3;
-    g.beginPath(); g.moveTo(cx - half, y); g.lineTo(cx - 22, y); g.moveTo(cx + 22, y); g.lineTo(cx + half, y); g.stroke();
-    for (let i = -6; i <= 6; i++) {
-      if (!i) continue;
-      const x = cx + Math.sign(i) * 22 + (i - Math.sign(i)) * ((half - 22) / 5);
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - (Math.abs(i) % 5 === 1 ? 14 : 8)); g.stroke();
+    g.beginPath(); g.moveTo(cx - half, y); g.lineTo(cx + half, y); g.stroke();
+    for (let i = -10; i <= 10; i++) {
+      const x = cx + (i / 10) * half;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - (i % 5 ? 9 : 18)); g.stroke();
     }
-    g.save(); g.translate(cx, y); g.rotate(Math.PI / 4); g.fillRect(-9, -9, 18, 18); g.restore();
-    lines.push({ x0: cx - half - 8, y0: y - 20, x1: cx + half + 8, y1: y + 14 });
+    lines.push({ x0: cx - half - 8, y0: y - 24, x1: cx + half + 8, y1: y + 10 });
   };
 
-  // Hallmark ring: minute track around the edge (pre-engraved, not swept).
+  // 가장자리의 분 눈금 띠 (미리 새겨져 있고, 쓸고 지나가지 않음)
   const ring = new THREE.Vector2();
   g.lineWidth = 3;
   g.beginPath(); g.arc(cx, cy, R + 40, 0, Math.PI * 2); g.stroke();
@@ -70,37 +71,30 @@ export async function createEngraving(rig, profile, renderer) {
   }
   void ring;
 
-  // Vertical rhythm, measured from the centre.
-  const serif = '"Noto Serif KR", serif';
-  const nameSize = 150;
-  const introSize = 66;
-  const introLh = introSize * 1.62;
-  g.font = `400 ${introSize}px ${serif}`;
+  // 세로 리듬: 전체 높이를 먼저 재서 원의 가운데에 맞춤
+  const nameSize = 228;
+  const roleSize = 52;
+  const textSize = 74;
+  const textLh = textSize * 1.6;
+  const mailSize = 116;
+  g.font = `500 ${textSize}px ${SANS}`;
   if ('letterSpacing' in g) g.letterSpacing = '0px';
-  const introTop = cy - 120;
-  const introLines = wrapToChords(profile.intro, (t) => g.measureText(t).width, (i) => {
-    const y0 = introTop + i * introLh - introSize * 0.82;
-    const y1 = introTop + i * introLh + introSize * 0.22;
-    return 2 * Math.sqrt(Math.max(0, R * R - Math.max((y0 - cy) ** 2, (y1 - cy) ** 2))) * 0.9;
-  });
-  const introH = introLines.length * introLh;
-  const top = cy - (nameSize + 110 + 70 + introH + 70 + 90 + 80) / 2 + nameSize * 0.6;
-
-  let y = top;
-  line(profile.name, `400 ${nameSize}px ${serif}`, y, nameSize, { track: nameSize * 0.12 });
-  y += 110;
-  line(profile.nameEn ?? '', `italic 300 80px "Cormorant Garamond", serif`, y, 80, { track: 4 });
-  y += 70;
-  ornament(y, 230);
-  y += introSize + 60;
-  for (const l of introLines) { line(l, `400 ${introSize}px ${serif}`, y, introSize); y += introLh; }
-  y += 10;
-  ornament(y - introSize * 0.6, 160);
-  y += 70;
+  const textLines = wrapToChords(sentence, (t) => g.measureText(t).width, () => R * 1.25);
+  const gaps = { role: 116, rule: 122, text: 156, mail: 190 };
+  const total = gaps.role + gaps.rule + gaps.text + (textLines.length - 1) * textLh + gaps.rule + gaps.mail;
+  let y = cy - total / 2 + nameSize * 0.3;
+  line(profile.nameEn, `italic 400 ${nameSize}px ${SERIF}`, y, nameSize, { track: -2 });
+  y += gaps.role;
+  line(profile.roleEn, `500 ${roleSize}px ${SANS}`, y, roleSize, { track: 6 });
+  y += gaps.rule;
+  rule(y, 215);
+  y += gaps.text;
+  for (const l of textLines) { line(l, `500 ${textSize}px ${SANS}`, y, textSize); y += textLh; }
+  y += gaps.rule - textLh;
+  rule(y, 215);
+  y += gaps.mail;
   const emailIndex = lines.length;
-  line(profile.email, `400 92px "Cormorant Garamond", serif`, y, 92, { track: 3 });
-  y += 80;
-  line(profile.links.map((l) => l.label.toUpperCase()).join('   ·   '), `400 40px Pretendard, sans-serif`, y, 40, { track: 12 });
+  line(profile.email, `400 ${mailSize}px ${SERIF}`, y, mailSize, { track: 2 });
   if (lines.length > MAX_LINES) throw new Error('engraving: too many lines');
 
   // Normal map from the glyph mask (Sobel on a blurred copy): bevelled groove edges.
@@ -234,6 +228,7 @@ export async function createEngraving(rig, profile, renderer) {
 
   const corner = new THREE.Vector3();
   const em = lines[emailIndex];
+  const emailCorners = [[em.x0 / S, 1 - em.y0 / S], [em.x1 / S, 1 - em.y0 / S], [em.x0 / S, 1 - em.y1 / S], [em.x1 / S, 1 - em.y1 / S]];
   const toLocal = (u, v) => corner.set((0.5 - u) * (2 * rLocal)+ c.x, (v - 0.5) * (2 * rLocal)+ c.y, bb.min.z);
 
   return {
@@ -241,17 +236,18 @@ export async function createEngraving(rig, profile, renderer) {
     overflow,
     decal,
     setReveal(t) { uniforms.uReveal.value = t; },
-    // Screen rect (CSS px) of the e-mail line, for the projected copy button.
-    emailScreenRect(camera, size) {
+    // 이메일 줄의 화면 좌표(CSS px). 그 위에 복사 버튼을 겹쳐 둠.
+    emailScreenRect(camera, size, out = {}) {
       let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
-      for (const [u, v] of [[em.x0 / S, 1 - em.y0 / S], [em.x1 / S, 1 - em.y0 / S], [em.x0 / S, 1 - em.y1 / S], [em.x1 / S, 1 - em.y1 / S]]) {
+      for (const [u, v] of emailCorners) {
         toLocal(u, v);
         back.localToWorld(corner).project(camera);
         const sx = (corner.x * 0.5 + 0.5) * size.w;
         const sy = (-corner.y * 0.5 + 0.5) * size.h;
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
-      return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+      out.x = x0; out.y = y0; out.width = x1 - x0; out.height = y1 - y0;
+      return out;
     },
     dispose() { geo.dispose(); mat.dispose(); alpha.dispose(); normal.dispose(); decal.removeFromParent(); },
   };

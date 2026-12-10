@@ -1,242 +1,396 @@
+import '@fontsource-variable/instrument-sans/wght.css';
+import '@fontsource-variable/bodoni-moda/opsz.css';
+import '@fontsource-variable/bodoni-moda/opsz-italic.css';
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './styles/tokens.css';
 import './styles/base.css';
-import './styles/layers.css';
-import './styles/work.css';
+import './styles/home.css';
+import './styles/case.css';
 import gsap from 'gsap';
-import { setScene } from './state.js';
-import { records, validateRecords } from './data/records.js';
+import Lenis from 'lenis';
 import { profile } from './data/profile.js';
-import { parseRoute } from './logic/router.js';
-import { pickTier } from './logic/quality.js';
-import { normalizeAngle } from './logic/clock.js';
-import { SECTIONS } from './logic/journey.js';
-import { createAudio } from './audio/audio.js';
-import { mountMuteButton } from './ui/muteButton.js';
-import { createWorkPage } from './ui/workPage.js';
-import { createWorksAxis } from './ui/worksAxis.js';
-import { mountLoupe } from './ui/loupe.js';
-import { renderFallback, hasWebGL2 } from './ui/fallback.js';
-import { mountNav, renderAbout, renderRecordLayer, renderContact, renderWorksList } from './ui/layers.js';
+import { works, workBySlug, nextWork, validateWorks } from './data/works.js';
+import { parseRoute, workPath } from './logic/router.js';
+import { secondsOfDay, formatClock } from './logic/clock.js';
+import { posesFor, clamp01, contactPhase } from './logic/poses.js';
+import { renderNav, renderHome, renderCase, renderLost } from './ui/render.js';
+import { mountDial } from './ui/dial.js';
+import { mountWheel } from './ui/wheel.js';
+import { mountCursor } from './ui/cursor.js';
 
 const BASE = import.meta.env.BASE_URL;
-const q = new URLSearchParams(location.search);
+const html = document.documentElement;
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const isTouch = matchMedia('(pointer: coarse)').matches;
-const debug = q.has('debug') ? (window.__debug = { lidOpenCount: 0 }) : null;
+const debug = new URLSearchParams(location.search).has('debug') ? (window.__debug = {}) : null;
 
-const recordErrors = validateRecords(records);
-if (recordErrors.length) console.error('[records]', recordErrors);
+const errors = validateWorks(works);
+if (errors.length) console.error('[works]', errors);
 
 history.scrollRestoration = 'manual';
-setScene('loading');
-document.documentElement.classList.add('locked');
+const slugs = works.map((w) => w.slug);
+const homeEl = $('#home');
+const caseEl = $('#case');
+const curtain = $('#curtain');
+const dialEl = $('#dial');
+const homeTitle = `${profile.nameEn} — ${profile.roleEn}`;
+const viewport = () => ({ w: html.clientWidth, h: window.innerHeight });
 
-const audio = createAudio();
-audio.load();
+$('#nav').innerHTML = renderNav(profile);
+homeEl.innerHTML = renderHome(profile, works);
 
-let app = null;
-let appReady;
-const appPromise = new Promise((r) => { appReady = r; });
-const getApp = (wait = false) => (wait ? appPromise : app);
+// ── 부드러운 스크롤 ──
+const lenis = reducedMotion ? null : new Lenis({ autoRaf: true, lerp: 0.11 });
+const scrollTo = (target, immediate = false) => {
+  if (lenis) lenis.scrollTo(target, { immediate, force: true });
+  else if (typeof target === 'number') window.scrollTo(0, target);
+  else target.scrollIntoView();
+};
 
-const work = createWorkPage({ records, getApp, reducedMotion });
-const slugs = records.map((r) => r.slug);
+// ── 다이얼: 화면 테두리 눈금과 초침. 시계가 준비되기 전에는 히어로 자리 기준으로 그려 둠 ──
+const dial = mountDial(dialEl);
+const heroEl = $('#hero');
+const loadEl = $('#hero-load');
+const loadText = $('[data-load-text]', loadEl);
 
-if (!hasWebGL2()) {
-  renderFallback(records, profile);
-} else {
-  start();
+function placeIdle() {
+  const { w, h } = viewport();
+  const p = posesFor(w / h).hero;
+  // 불러오기 숫자와 진입 문구가 시계 자리를 기준으로 놓임
+  heroEl.style.setProperty('--wx', p.cx);
+  heroEl.style.setProperty('--wy', p.cy);
+  heroEl.style.setProperty('--wr', p.r);
 }
 
-function start() {
-  mountMuteButton(audio, { onGesture: () => audio.unlock() });
-  mountLoupe();
-  renderAbout(profile);
-  const recordRoot = document.getElementById('record');
-  // the detail page entry is on hold (2026-12-10): Next walks the records, the last one leads to Contact
-  const n = records.length;
-  // keep keyboard focus moving with the reader: the pressed button's layer folds away
-  const focusRecord = (i) => document.querySelector(`.record-layer[data-index="${i}"] .record-next-btn`)?.focus({ preventScroll: true });
-  const goRecord = (i) => app?.journey.goToRecord(i).then(() => focusRecord(i));
-  const onNext = (i) => (i < n - 1 ? goRecord(i + 1) : app?.journey.goToLabel('back'));
-  records.forEach((r, i) => recordRoot.append(renderRecordLayer(r, i, n, { onNext, nextTitle: records[i + 1]?.title ?? null })));
-  renderContact(profile);
-  renderWorksList(records, goRecord);
+// 불러오기 진행: 눈금이 0 → 60까지 채워짐
+const load = { v: 0 };
+function showLoad() {
+  dial.setProgress(load.v);
+  const n = Math.round(load.v * 60);
+  loadEl.setAttribute('aria-valuenow', n);
+  if (!html.classList.contains('no-watch')) loadText.textContent = String(n).padStart(2, '0');
+}
+function setLoad(p) {
+  if (reducedMotion) { load.v = p; showLoad(); return Promise.resolve(); }
+  return gsap.to(load, { v: p, duration: 0.6, ease: 'power2.out', overwrite: true, onUpdate: showLoad }).then();
+}
 
-  window.addEventListener('popstate', () => {
-    const route = parseRoute(location.pathname, BASE, slugs);
-    if (route.name === 'work') work.open(route.slug, { push: false });
-    else if (work.openSlug) work.close({ fromPop: true });
+// ── 지금 시각: 상단 바, 푸터, 연락처 문구. 시계 바늘과 같은 시간대. ──
+const clocks = $$('[data-clock]');
+const statusEl = $('[data-status]');
+let lastHm = '';
+function tick() {
+  const sec = secondsOfDay(Date.now(), profile.utcOffset);
+  const text = formatClock(sec);
+  for (const el of clocks) if (el.textContent !== text) el.textContent = text;
+  const hm = formatClock(sec, false);
+  if (hm === lastHm) return;
+  lastHm = hm;
+  const hour = sec / 3600;
+  const working = hour >= profile.workHours[0] && hour < profile.workHours[1];
+  statusEl.textContent = (working ? profile.contact.statusOn : profile.contact.statusOff).replace('{time}', hm);
+  if (html.classList.contains('no-watch')) loadText.textContent = hm;
+}
+tick();
+setInterval(tick, 250);
+
+// ── 시계 (WebGL은 홈이 처음 보일 때 불러옴) ──
+let watch = null; // { stage, director }
+let watchBoot = null;
+
+function hasWebGL2() {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+}
+
+function ensureWatch() {
+  watchBoot ??= bootWatch().catch((err) => {
+    console.warn('[watch] unavailable:', err.message);
+    // 시계 없이: 눈금은 그대로 두고 시계 자리에 지금 시각을 보여 줌
+    html.classList.add('no-watch');
+    load.v = 1;
+    showLoad();
+    lastHm = '';
+    tick();
+    enter();
   });
-
-  const route = parseRoute(location.pathname, BASE, slugs);
-  if (route.name === 'notFound') {
-    document.getElementById('loader').classList.add('done');
-    work.notFound();
-    return;
-  }
-  if (route.name === 'work') {
-    // Shared link: show the page now, build the watch behind it (spec §5 ⑤).
-    document.getElementById('loader').classList.add('done');
-    work.open(route.slug, { instant: true, push: false });
-    const idle = window.requestIdleCallback ?? ((cb) => setTimeout(cb, 200));
-    idle(() => boot({ direct: true }));
-    return;
-  }
-  boot({ direct: false });
+  return watchBoot;
 }
 
-async function boot({ direct }) {
-  const [{ createStage }, { runLoader }, { runIntro, projectToScreen }, { startHero }, { createJourney }, { createHeadline }, { createEngraving }] = await Promise.all([
+async function bootWatch() {
+  if (!hasWebGL2()) throw new Error('WebGL2 not supported');
+  const [{ createStage }, { loadWatch, createWatchRig }, { createDirector }, { createEngraving }] = await Promise.all([
     import('./three/stage.js'),
-    import('./scenes/loader.js'),
-    import('./scenes/intro.js'),
-    import('./scenes/hero.js'),
-    import('./scenes/journey.js'),
-    import('./three/headline.js'),
+    import('./three/watch.js'),
+    import('./three/director.js'),
     import('./three/engraving.js'),
   ]);
-  window.scrollTo(0, 0);
-  const stage = createStage(document.getElementById('stage'), { useHdr: q.get('env') === 'hdr' });
-  const forcedTier = q.get('tier');
-  if (forcedTier === 'low') stage.setTier(pickTier({ dpr: devicePixelRatio, isTouch, avgFrameMs: 100 }));
-
-  const rig = await runLoader({
+  const stage = createStage($('#stage'));
+  const root = await loadWatch(`${BASE}models/watch.glb`, stage.renderer, (p) => setLoad(p * 0.92));
+  const director = createDirector({
     stage,
-    slowload: Number(q.get('slowload')) || 0,
-    url: `${BASE}models/watch.glb`,
+    rig: createWatchRig(root),
+    utcOffset: profile.utcOffset,
     reducedMotion,
+    getScroll: () => window.scrollY,
   });
-  const lidState = { intro: 0, head: 0 };
-  const headline = createHeadline(stage, rig, profile.headline);
-  const engraving = await createEngraving(rig, profile, stage.renderer);
-
-  let journey = null;
-  const nav = mountNav({
-    profile,
-    records,
-    sections: SECTIONS,
-    goTo: (label) => journey.goToLabel(label),
-    goToRecord: (i) => journey.goToRecord(i),
-  });
-  const axis = createWorksAxis(document.getElementById('works-axis'));
-  journey = createJourney({ stage, rig, audio, records, headline, engraving, lidState, reducedMotion, nav, axis });
-
-  const freeze = q.has('freeze') ? Number(q.get('freeze')) : null;
-  let hero = null;
-  // ① the watch hangs still; the swing starts once the lid has opened
-  const startSwing = () => { hero = startHero({ stage, rig, freeze, reducedMotion, weight: () => journey.state.heroW }); app.hero = hero; };
-
-  mountCopyEmail({ stage, engraving });
-  mountRestart({ stage, journey, lidState });
-
-  app = { stage, rig, audio, journey, hero: null };
-  if (debug) {
-    Object.assign(debug, {
-      stage,
-      rig,
-      journey,
-      engraving,
-      lidOpen: () => rig.lidOpen,
-      audioPlays: (name) => audio.plays(name),
-      handAngles: () => {
-        const a = rig.getHandAngles();
-        return { hour: normalizeAngle(a.hour), minute: normalizeAngle(a.minute), second: normalizeAngle(a.second) };
-      },
-      pendulumTheta: () => hero?.theta() ?? 0,
-      sampleHeadline: () => headline.sample(),
-      handsVisible: () => rig.hands.hour.visible,
-      avgFrameMs: null,
-    });
-    // a getter: Object.assign would freeze the value
-    Object.defineProperty(debug, 'headlineMaskSize', { get: () => headline.maskSize });
-  }
-
-  if (direct) {
-    lidState.intro = 1;
-    lidState.head = 1;
-    startSwing();
-    journey.start();
-    if (work.openSlug) { stage.pause(); setScene('work'); }
-    appReady(app);
-    return;
-  }
-
-  if (q.has('skipintro') && debug) {
-    lidState.intro = 1;
-    lidState.head = 1;
-    await audio.unlock();
-    audio.loop('tickLoop', { volume: 0.32 });
-  } else {
-    await runIntro({ stage, rig, audio, lidState, debug });
-  }
-  startSwing();
-  document.documentElement.classList.remove('locked');
-  journey.start();
-  appReady(app);
-  measureQuality(stage, forcedTier);
-  void projectToScreen;
-}
-
-// Task 11: average frame time over the first 2 s of the hero picks the quality tier.
-function measureQuality(stage, forced) {
-  if (forced) return;
-  let n = 0;
-  let sum = 0;
-  let skip = 20; // shader warm-up frames
-  const done = { v: false };
-  stage.onFrame((dt) => {
-    if (done.v || stage.paused) return;
-    if (skip-- > 0) return;
-    sum += dt * 1000;
-    n++;
-    if (sum < 2000) return;
-    done.v = true;
-    const avgFrameMs = sum / n;
-    if (debug) debug.avgFrameMs = avgFrameMs;
-    const tier = pickTier({ dpr: devicePixelRatio, isTouch, avgFrameMs });
-    if (tier.name !== stage.tier.name) stage.setTier(tier);
-  });
-}
-
-function mountCopyEmail({ stage, engraving }) {
-  const btn = document.createElement('button');
-  btn.className = 'copy-email';
-  btn.type = 'button';
-  btn.setAttribute('aria-label', `이메일 복사: ${profile.email}`);
-  document.getElementById('contact').append(btn);
-  const toast = document.getElementById('toast');
-  let timer = 0;
-  btn.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(profile.email); toast.textContent = 'Copied'; } catch { toast.textContent = profile.email; }
-    app?.audio.play('handTick', { throttleMs: 200 });
-    toast.classList.add('show');
-    clearTimeout(timer);
-    timer = setTimeout(() => toast.classList.remove('show'), 1500);
-  });
+  director.measure();
+  engraving = await createEngraving(director.rig, profile, stage.renderer);
+  await stage.renderer.compileAsync(stage.scene, stage.camera); // 첫 프레임 끊김 방지
+  await setLoad(1);
+  watch = { stage, director };
+  if (debug) Object.assign(debug, watch, { dial, wheel });
+  const rect = {};
+  let hitKey = '';
+  const overEl = $('[data-over]');
   stage.onFrame(() => {
-    if (document.body.dataset.scene !== 'back') return;
-    const r = engraving.emailScreenRect(stage.camera, stage.size);
-    btn.style.transform = `translate(${r.x - 10}px, ${r.y - 8}px)`;
-    btn.style.width = `${r.width + 20}px`;
-    btn.style.height = `${r.height + 16}px`;
+    // HOME: 시계 원 안쪽에서는 밝은 문구를 지우고 비치는 검정 문구만 보이게
+    if (window.scrollY < window.innerHeight) {
+      const s = director.screen;
+      const box = overEl.getBoundingClientRect();
+      // 밤 배경의 남빛이 시계 뒤를 따라다님
+      document.body.style.setProperty('--gx', `${s.hx.toFixed(1)}px`);
+      document.body.style.setProperty('--gy', `${s.hy.toFixed(1)}px`);
+      document.body.style.setProperty('--gr', `${(s.r * 1.7).toFixed(1)}px`);
+      heroEl.style.setProperty('--or', `${s.r.toFixed(1)}px`);
+      heroEl.style.setProperty('--ox', `${(s.hx - box.left).toFixed(1)}px`);
+      heroEl.style.setProperty('--oy', `${(s.hy - box.top).toFixed(1)}px`);
+    }
+    // 새겨진 이메일 위에 복사 버튼을 맞춰 둠
+    if (phase !== 'back') return;
+    engraving.emailScreenRect(stage.camera, stage.size, rect);
+    const key = `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}`;
+    if (key === hitKey) return;
+    hitKey = key;
+    hitEl.style.transform = `translate(${Math.round(rect.x)}px, ${Math.round(rect.y)}px)`;
+    hitEl.style.width = `${Math.round(rect.width)}px`;
+    hitEl.style.height = `${Math.round(rect.height)}px`;
+  });
+  if (view !== 'home') stage.pause();
+
+  html.classList.add('watch-ready');
+  syncReveal();
+  // 처음 화면이면 용두를 누를 때까지 기다리고, 아니면 바로 들어감
+  if (html.classList.contains('is-gate')) {
+    director.setWaiting(true);
+    gateBtn.disabled = false;
+  } else {
+    enter();
+  }
+}
+
+// ── 진입: 밤 속에 뚜껑이 닫힌 시계. 용두를 누르면 뚜껑이 열리고 날이 밝음 ──
+const gateBtn = $('[data-gate]');
+let entered = false;
+function enter() {
+  if (entered) return;
+  entered = true;
+  html.classList.remove('is-gate');
+  lenis?.start();
+  if (!watch) return;
+  const { director } = watch;
+  const { intro } = director;
+  director.setWaiting(false);
+  if (reducedMotion) { Object.assign(intro, { lid: 1, push: 1, hands: 1 }); return; }
+  // 용두가 눌렸다 올라오면서 뚜껑이 튀어 열리고, 바늘이 지금 시각으로 돌아감
+  const crown = director.rig.crown.position;
+  const y = crown.y;
+  gsap.timeline().to(crown, { y: y - 0.0006, duration: 0.09, ease: 'power2.in' }).to(crown, { y, duration: 0.18, ease: 'power2.out' });
+  gsap.set(intro, { lid: 1, delay: 0.1 });
+  gsap.to(intro, { push: 1, duration: 2.2, ease: 'expo.out', delay: 0.1 });
+  gsap.to(intro, { hands: 1, duration: 2, ease: 'power3.inOut', delay: 0.3 });
+}
+gateBtn.disabled = true;
+gateBtn.addEventListener('click', enter);
+
+// ── 연락처: 뒷면이 화면을 채우면 각인이 한 줄씩 새겨짐 ──
+const contactEl = $('#contact');
+const hitEl = $('.contact-hit');
+const reveal = { v: 0 };
+let engraving = null;
+let contactTop = 0;
+let phase = null;
+function syncReveal() {
+  if (!engraving) return;
+  const show = () => engraving.setReveal(reveal.v);
+  if (phase === 'back') gsap.to(reveal, { v: 1, duration: reducedMotion ? 0 : 2.8, ease: 'none', delay: 0.25, overwrite: true, onUpdate: show });
+  else if (phase === null) { gsap.killTweensOf(reveal); reveal.v = 0; show(); }
+}
+function updateContact() {
+  const next = contactPhase(window.scrollY, contactTop, window.innerHeight);
+  if (next === phase) return;
+  phase = next;
+  contactEl.dataset.phase = next ?? '';
+  syncReveal();
+}
+function measure() {
+  wheel.measure();
+  contactTop = contactEl.getBoundingClientRect().top + window.scrollY;
+}
+$('[data-restart]').addEventListener('click', () => scrollTo(0));
+
+// ── 작업 휠 ──
+const wheel = mountWheel($('#works'), works, { scrollTo });
+
+function onScroll() {
+  if (view !== 'home') return;
+  wheel.update();
+  updateContact();
+}
+window.addEventListener('scroll', onScroll, { passive: true });
+
+// 레이아웃이 바뀌면(리사이즈, 글꼴 로드) 스크롤 구간을 다시 잼
+let measureTimer = 0;
+function remeasure() {
+  clearTimeout(measureTimer);
+  measureTimer = setTimeout(() => {
+    placeIdle();
+    if (view !== 'home') return;
+    measure();
+    onScroll();
+    watch?.director.measure();
+  }, 120);
+}
+new ResizeObserver(remeasure).observe(homeEl);
+window.addEventListener('resize', remeasure);
+
+// ── 화면 전환 ──
+let view = null; // 'home' | 'case'
+let homeScroll = 0;
+let busy = false;
+
+function showHome({ section = null, restore = false } = {}) {
+  caseEl.hidden = true;
+  caseEl.innerHTML = '';
+  homeEl.hidden = false;
+  html.classList.remove('in-case');
+  view = 'home';
+  document.title = homeTitle;
+  measure();
+  const el = section && document.getElementById(section);
+  scrollTo(el ? el : restore ? homeScroll : 0, true);
+  placeIdle();
+  onScroll();
+  ensureWatch().then(() => {
+    if (view !== 'home' || !watch) return;
+    watch.stage.resume();
+    watch.director.measure();
   });
 }
 
-function mountRestart({ stage, journey, lidState }) {
-  const btn = document.getElementById('restart');
-  btn.hidden = false;
-  btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7a4.5 4.5 0 1 0 1.3-3.2M2.5 1.5v2.8h2.8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>처음으로';
-  btn.addEventListener('click', () => {
-    const canvas = stage.renderer.domElement;
-    gsap.timeline()
-      .to(canvas, { '--fade': 0, duration: reducedMotion ? 0.01 : 0.45, ease: 'power2.in' })
-      .add(() => {
-        lidState.intro = 0;
-        journey.goToLabel('hero', { instant: true });
-        audio.play('lidOpen', { throttleMs: 400 });
-      })
-      .to(lidState, { intro: 1, duration: 0.6, ease: 'back.out(1.6)' })
-      .to(canvas, { '--fade': 1, duration: 0.6, ease: 'power2.out' }, '<');
-  });
+function showCase(route) {
+  if (view === 'home') homeScroll = window.scrollY;
+  const work = route.name === 'work' ? workBySlug(route.slug) : null;
+  const next = work && nextWork(work.slug);
+  caseEl.innerHTML = work ? renderCase(work, next, works.indexOf(work), works.indexOf(next)) : renderLost();
+  homeEl.hidden = true;
+  caseEl.hidden = false;
+  html.classList.add('in-case');
+  view = 'case';
+  document.title = work ? `${work.title} — ${profile.nameEn}` : `404 — ${profile.nameEn}`;
+  watch?.stage.pause();
+  dialEl.classList.remove('is-away');
+  placeIdle();
+  scrollTo(0, true);
 }
+
+function apply(route, opts) {
+  if (route.name === 'home') showHome(opts);
+  else showCase(route);
+}
+
+// 바늘이 한 바퀴 돌며 화면을 덮고(시계가 보이면 그 중심에서), 다시 한 바퀴 돌며 걷어냄
+function sweep(out) {
+  curtain.classList.toggle('is-out', out);
+  return gsap.fromTo(curtain, { '--a': '0deg' }, { '--a': '360deg', duration: 0.7, ease: 'power2.inOut' }).then();
+}
+
+async function go(route, { push = true, instant = false, ...opts } = {}) {
+  if (busy) return;
+  if (push) {
+    const path = route.name === 'work' ? workPath(BASE, route.slug) : BASE;
+    if (path !== location.pathname) history.pushState(null, '', path);
+  }
+  if (instant || reducedMotion || view === null) return apply(route, opts);
+  busy = true;
+  lenis?.stop();
+  const s = view === 'home' && watch?.director.screen.visible ? watch.director.screen : null;
+  const { w, h } = viewport();
+  curtain.style.setProperty('--x', `${(s ? s.hx : w / 2).toFixed(0)}px`);
+  curtain.style.setProperty('--y', `${(s ? s.hy : h / 2).toFixed(0)}px`);
+  curtain.classList.add('is-on');
+  await sweep(false);
+  apply(route, opts);
+  lenis?.start();
+  await sweep(true);
+  curtain.classList.remove('is-on', 'is-out');
+  busy = false;
+}
+
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest('a');
+  if (!a) return;
+  if (a.dataset.work) {
+    e.preventDefault();
+    // 휠에서 옆 작업을 누르면 먼저 그 작업을 가운데로 돌림
+    const i = a.dataset.index === undefined ? -1 : Number(a.dataset.index);
+    if (i >= 0 && i !== wheel.active) wheel.goTo(i);
+    else go({ name: 'work', slug: a.dataset.work });
+  } else if (a.dataset.section) {
+    e.preventDefault();
+    const id = a.dataset.section;
+    if (view === 'home') scrollTo(id === 'hero' ? 0 : document.getElementById(id));
+    else go({ name: 'home' }, { section: id });
+  } else if (a.dataset.link === 'home') {
+    e.preventDefault();
+    // '모든 작업'은 보던 자리로, 이름은 맨 위로
+    if (view === 'home') scrollTo(0);
+    else go({ name: 'home' }, { restore: a.classList.contains('case-back') });
+  }
+});
+
+window.addEventListener('popstate', () => {
+  const route = parseRoute(location.pathname, BASE, slugs);
+  go(route, { push: false, restore: route.name === 'home' });
+});
+
+// ── 이메일 주소 복사 ──
+const toast = $('#toast');
+let toastTimer = 0;
+$('[data-copy]').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(profile.email);
+    toast.textContent = '주소를 복사했습니다';
+  } catch {
+    toast.textContent = profile.email;
+  }
+  toast.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('is-on'), 1800);
+});
+
+// ── 상단 바: 지금 보고 있는 섹션 표시 ──
+const navLinks = $$('.nav-links a');
+const spy = new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    for (const a of navLinks) a.setAttribute('aria-current', String(a.dataset.section === en.target.id));
+    html.dataset.at = en.target.id;
+  }
+}, { rootMargin: '-45% 0px -45% 0px' });
+for (const id of ['hero', 'works', 'about', 'contact']) spy.observe(document.getElementById(id));
+
+mountCursor($('#cursor'));
+
+// ── 시작 ──
+const first = parseRoute(location.pathname, BASE, slugs);
+// 섹션 링크(#works 등)로 들어온 경우 그 자리에서 시작
+const hash = first.name === 'home' && ['works', 'about', 'contact'].includes(location.hash.slice(1)) ? location.hash.slice(1) : null;
+// 첫 화면(맨 위)으로 들어온 경우에만 용두를 기다림
+if (first.name === 'home' && !hash) lenis?.stop();
+else html.classList.remove('is-gate');
+go(first, { push: false, section: hash });
+
+// 글꼴이 바뀌면 높이가 달라지므로 다시 잼
+document.fonts.ready.then(remeasure);

@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { createPlaceholderWatch } from './placeholderWatch.js';
 import { upgradeMaterials } from './silver.js';
 
 export const REQUIRED_NODES = [
@@ -37,23 +35,17 @@ function normalize(scene) {
 }
 
 // renderer is optional: without it KTX2 textures can't be transcoded.
+// Rejects when the model can't be loaded or is missing a node: the caller hides the stage.
 export async function loadWatch(url, renderer, onProgress) {
-  try {
-    const base = import.meta.env.BASE_URL;
-    const loader = new GLTFLoader()
-      .setDRACOLoader(new DRACOLoader().setDecoderPath(`${base}decoders/draco/`))
-      .setMeshoptDecoder(MeshoptDecoder);
-    if (renderer) loader.setKTX2Loader(new KTX2Loader().setTranscoderPath(`${base}decoders/basis/`).detectSupport(renderer));
-    const gltf = await loader.loadAsync(url, (e) => e.total && onProgress?.(e.loaded / e.total));
-    const missing = validateWatch(gltf.scene);
-    if (missing.length) throw new Error(`missing nodes: ${missing.join(', ')}`);
-    const root = normalize(gltf.scene);
-    upgradeMaterials(root, renderer);
-    return root;
-  } catch (err) {
-    console.warn(`[watch] ${url} unavailable, using placeholder:`, err.message);
-    return createPlaceholderWatch();
-  }
+  const base = import.meta.env.BASE_URL;
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  if (renderer) loader.setKTX2Loader(new KTX2Loader().setTranscoderPath(`${base}decoders/basis/`).detectSupport(renderer));
+  const gltf = await loader.loadAsync(url, (e) => e.total && onProgress?.(e.loaded / e.total));
+  const missing = validateWatch(gltf.scene);
+  if (missing.length) throw new Error(`missing nodes: ${missing.join(', ')}`);
+  const root = normalize(gltf.scene);
+  upgradeMaterials(root, renderer);
+  return root;
 }
 
 export function createWatchRig(root) {

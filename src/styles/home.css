@@ -1,0 +1,317 @@
+/* ───────── HOME: 가운데 매달린 시계, 그 앞을 지나는 큰 문구 ───────── */
+.hero { position: relative; height: 100svh; min-height: 540px; color: var(--moon); }
+
+/* 문구는 시계 앞에 놓이고 difference로 합성: 밤 위에서는 달빛, 시계의 밝은 면과 은판 위에서는 뒤집혀 검정 */
+.hero-headline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(104px, 19.5vh, 196px);
+  z-index: 7;
+  text-align: center;
+  white-space: nowrap;
+  font-family: var(--numeral);
+  font-style: italic;
+  font-weight: 400;
+  font-size: min(12.4vw, 23vh);
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  /* 가림(mask)이 상자 밖을 지우므로 내려쓰는 획만큼 상자를 아래로 넓힘 */
+  padding-bottom: 0.4em;
+  margin-bottom: -0.4em;
+  font-variation-settings: 'opsz' 12; /* 작은 광학 크기: 같은 글꼴에서 가는 획만 굵어짐 */
+  color: var(--dial);
+  pointer-events: none;
+}
+/* 시계 원 안쪽에서만 보이는 검정 문구 (원은 main.js가 매 프레임 맞춤) */
+.hero-headline:not(.is-over) {
+  -webkit-mask-image: radial-gradient(circle var(--or, 0px) at var(--ox, 0px) var(--oy, 0px), transparent calc(100% - 1px), #000 100%);
+  mask-image: radial-gradient(circle var(--or, 0px) at var(--ox, 0px) var(--oy, 0px), transparent calc(100% - 1px), #000 100%);
+}
+.hero-headline.is-over { z-index: 8; color: var(--night); opacity: 0.58; mix-blend-mode: normal; clip-path: circle(var(--or, 0px) at var(--ox, 0px) var(--oy, 0px)); }
+/* 기울어진 글자와 내려쓰는 획이 잘리지 않도록 가림 영역을 넓힘 */
+.hero-headline .line { display: inline-block; overflow: clip; padding: 0.1em 0.12em 0.42em; margin: -0.1em -0.12em -0.42em; }
+.hero-headline .line > span {
+  display: inline-block;
+  transition: transform 1.3s var(--ease-out) calc(var(--i) * 110ms + 450ms);
+}
+.is-gate .hero-headline .line > span { transform: translateY(125%); transition: none; }
+
+.hero-foot {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: clamp(26px, 4.2vh, 44px);
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4em 2em;
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  transition: opacity 0.9s ease 1.1s;
+}
+.is-gate .hero-foot { opacity: 0; transition: none; }
+
+/* 진입: 화면 어디를 눌러도 용두가 눌림. 문구는 시계 아래. */
+.gate { position: fixed; inset: 0; z-index: 30; display: none; cursor: pointer; }
+.is-gate .gate { display: block; }
+.gate:disabled { cursor: progress; }
+.gate:focus-visible { outline: none; }
+.gate-hint {
+  position: absolute;
+  left: 50%;
+  top: calc((var(--wy) + var(--wr)) * 100svh + clamp(40px, 8vh, 84px));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--numeral);
+  font-style: italic;
+  font-size: 1.1875rem;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--moon);
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.watch-ready .gate:enabled .gate-hint { opacity: 1; animation: breathe 3.4s var(--ease-in-out) infinite; }
+.gate:focus-visible .gate-hint { text-decoration: underline; text-underline-offset: 0.3em; }
+@keyframes breathe { 50% { opacity: 0.42; } }
+
+/* 시계를 불러오는 동안 그 자리에서 0 → 60을 세는 숫자 */
+.hero-load {
+  position: absolute;
+  left: calc(var(--wx, 0.5) * 100%);
+  top: calc(var(--wy, 0.45) * 100svh);
+  transform: translate(-50%, -50%);
+  font-family: var(--numeral);
+  font-size: clamp(64px, 13vh, 132px);
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  transition: opacity 0.5s ease;
+}
+.watch-ready .hero-load { opacity: 0; }
+/* WebGL을 쓸 수 없으면 시계 자리에 지금 시각 */
+.no-watch .hero-load { opacity: 1; font-size: clamp(56px, 11vh, 120px); }
+
+/* ───────── 작업: 시계를 축으로 도는 휠 ───────── */
+.works { position: relative; height: calc(100svh + (var(--n) - 1) * 85vh); }
+.works-stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
+
+.works-head {
+  position: absolute;
+  right: var(--pad);
+  top: calc(var(--nav-h) + 1.5vh);
+  z-index: 12;
+  display: flex;
+  gap: 1.1em;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+}
+.works-head h2 { font: inherit; font-weight: 600; }
+.works-head p { color: var(--ink-2); }
+
+.wheel, .wheel-items, .wheel-dial { position: absolute; inset: 0; }
+/* 링은 왼쪽 아래(작업 제목 자리)에서 열려 있음. 3시 방향에서 시계 방향으로 잰 각도. */
+.wheel-dial {
+  -webkit-mask-image: conic-gradient(from 90deg at var(--px) var(--py), #000 58deg, transparent 96deg 205deg, #000 232deg);
+          mask-image: conic-gradient(from 90deg at var(--px) var(--py), #000 58deg, transparent 96deg 205deg, #000 232deg);
+}
+.wheel-ring .hour { font-weight: 400; font-variation-settings: 'opsz' 22; }
+.wheel-ring { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.wheel-ring svg { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); }
+.wheel-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--w);
+  height: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+  will-change: transform, opacity;
+}
+.wheel-link { display: block; width: 100%; height: 100%; }
+.wheel-cover { width: 100%; height: 100%; overflow: clip; background: var(--panel); }
+.wheel-cover img { width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease-out); }
+.wheel-link.is-active:hover img { transform: scale(1.035); }
+
+/* 시계에서 지금 작업의 숫자까지 뻗는 바늘 */
+.works-pointer {
+  position: absolute;
+  left: var(--px);
+  top: var(--py);
+  width: 0;
+  height: 0;
+  transform: rotate(var(--pa));
+}
+.works-pointer::before {
+  content: '';
+  position: absolute;
+  left: var(--p0);
+  top: -0.75px;
+  width: var(--pl);
+  height: 1.5px;
+  background: var(--pc, var(--accent));
+  opacity: var(--po, 1);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.7s var(--ease-out), background-color 0.4s ease;
+}
+.works.is-pinned .works-pointer::before { transform: none; }
+
+.works-info {
+  position: absolute;
+  left: var(--pad);
+  bottom: clamp(30px, 4.6vh, 48px);
+  z-index: 12;
+  max-width: 34vw;
+}
+.works-title { font-size: var(--fs-lead); font-weight: 600; line-height: 1.15; letter-spacing: -0.03em; }
+.works-meta { margin-top: 0.7em; display: flex; gap: 1.1em; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-2); }
+.works-open {
+  display: inline-block;
+  margin-top: 1.1em;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  border-bottom: 1px solid currentColor;
+}
+.works-open:hover { color: var(--accent); }
+.works-info.is-in > * { animation: tick-in 0.5s var(--ease-tick) both; }
+.works-info.is-in > :nth-child(2) { animation-delay: 50ms; }
+.works-info.is-in > :nth-child(3) { animation-delay: 100ms; }
+@keyframes tick-in { from { opacity: 0; transform: translateY(0.5em); } }
+
+.works-index {
+  position: absolute;
+  right: var(--pad);
+  bottom: clamp(30px, 4.6vh, 48px);
+  z-index: 12;
+  font-size: var(--fs-small);
+  line-height: 1.3;
+}
+.works-index button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2em;
+  width: 100%;
+  padding: 0.34em 0;
+  color: var(--ink-3);
+  transition: color 0.3s ease;
+}
+.works-index .num { width: 2.3em; }
+.works-index button:hover,
+.works-index button[aria-current='true'] { color: var(--ink); }
+.works-index button[aria-current='true'] .num { color: var(--ink); }
+
+/* ───────── About: 한 화면. 위는 문장, 아래는 세 단 목록, 오른쪽은 시계 ───────── */
+/* 화면에 꽉 차면 60vh만큼 스크롤하는 동안 그대로 머묾 */
+.about { position: relative; height: calc(100svh + 60vh); }
+.about-pin {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  padding: calc(var(--nav-h) + 10vh) var(--pad) clamp(28px, 5vh, 56px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7vh;
+}
+.about-top { max-width: min(52vw, 780px); }
+.about-title { font-size: var(--fs-small); font-weight: 600; line-height: 1.4; }
+.about-lead {
+  margin-top: 3.5vh;
+  font-size: var(--fs-display);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+.about-text { margin-top: 2em; max-width: 30em; color: var(--ink-2); }
+
+.about-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 4vw, 64px); font-size: var(--fs-small); line-height: 1.5; }
+.about-cols h3 { font-size: inherit; font-weight: 600; padding-bottom: 0.9em; }
+.rows li {
+  display: grid;
+  grid-template-columns: 6.6em auto 1fr;
+  gap: 0 1em;
+  padding: 0.72em 0;
+  border-top: 1px solid var(--line);
+}
+.row-key { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.row-main { font-weight: 600; }
+.row-note { color: var(--ink-2); text-align: right; }
+
+/* ───────── Contact: 밤. 시계가 뒤집혀 뒷면이 화면을 채우고, 끝에서 뚜껑이 닫힘 ─────────
+   높이의 200vh는 logic/poses.js의 CONTACT.span과 같은 값 */
+.contact { position: relative; height: calc(100svh + 200vh); background: var(--night); color: var(--moon); }
+.contact-stage { position: sticky; top: 0; height: 100svh; overflow: clip; background: radial-gradient(circle at 50% 50%, var(--night-far) 0%, var(--night) 78vmin); }
+
+/* 각인과 같은 내용. 시계를 그릴 수 없을 때만 눈에 보임. */
+.contact-plain { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.no-watch .contact-plain {
+  inset: 0;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.2em;
+  padding: var(--pad);
+  text-align: center;
+}
+.no-watch .contact-name { font-family: var(--numeral); font-style: italic; font-size: var(--fs-display); line-height: 1.1; }
+.no-watch .contact-plain a { font-family: var(--numeral); font-size: var(--fs-lead); border-bottom: 1px solid var(--moon-line); }
+
+/* 새겨진 이메일 위에 겹쳐 두는 복사 버튼 (자리는 main.js가 맞춤) */
+.contact-hit { position: absolute; left: 0; top: 0; z-index: 8; visibility: hidden; cursor: copy; border-radius: 4px; }
+.contact[data-phase='back'] .contact-hit { visibility: visible; }
+.no-watch .contact-hit { display: none; }
+
+.contact-foot,
+.contact-end { opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s 0.35s; }
+.contact[data-phase='back'] .contact-foot,
+.contact[data-phase='end'] .contact-end { opacity: 1; visibility: visible; transition: opacity 0.8s ease 0.3s; }
+
+.contact-foot {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: clamp(26px, 4.2vh, 44px);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1em 2em;
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+.contact-foot > p { max-width: 15em; color: var(--moon-2); font-variant-numeric: tabular-nums; }
+.contact-links { text-align: right; }
+.contact-links a { display: block; padding: 0.14em 0; }
+.contact-links a:hover,
+.contact-restart:hover { color: var(--gilt); }
+
+.contact-end { position: absolute; inset: 0; font-size: var(--fs-small); line-height: 1.5; }
+.contact-restart { position: absolute; left: 50%; top: 79svh; transform: translateX(-50%); }
+.contact-end p { position: absolute; left: var(--pad); bottom: clamp(26px, 4.2vh, 44px); color: var(--moon-2); }
+.contact-restart { padding: 0.5em 0.2em; border-bottom: 1px solid var(--moon-line); transition: color 0.3s ease, border-color 0.3s ease; }
+.contact-restart:hover { border-color: var(--gilt); }
+
+/* ───────── 세로 화면: 시계가 위, 글이 아래 (logic/poses.js의 isPortrait와 같은 기준) ───────── */
+@media (max-aspect-ratio: 6/5) {
+  .hero-headline { font-size: min(19.5vw, 13vh); bottom: clamp(120px, 19vh, 190px); }
+  .hero-headline .line { display: block; }
+  .hero-foot { flex-direction: column; align-items: center; }
+
+  .works { height: calc(100svh + (var(--n) - 1) * 70vh); }
+  .works-head { left: var(--pad); justify-content: space-between; }
+  .wheel-dial { -webkit-mask-image: none; mask-image: none; }
+  .works-info { right: var(--pad); max-width: none; bottom: clamp(22px, 3.4vh, 40px); }
+  .works-index { display: none; }
+
+  .about { height: auto; }
+  .about-pin { position: static; height: auto; padding-top: 56vh; gap: 9vh; }
+  .about-top { max-width: none; }
+  .about-cols { grid-template-columns: 1fr; gap: 6vh; }
+
+  .contact-foot { flex-direction: column; align-items: center; text-align: center; }
+  .contact-links { display: flex; gap: 1.4em; }
+  .contact-restart { top: 66svh; }
+  .contact-end p { left: 0; right: 0; text-align: center; }
+}

@@ -1,26 +1,25 @@
 const TAU = Math.PI * 2;
+const DAY = 86400;
+
+// 해당 시간대의 자정부터 흐른 초(소수 포함). 방문자 위치와 무관하게 디자이너의 시각을 가리킴.
+export function secondsOfDay(nowMs, utcOffsetHours = 0) {
+  const s = (nowMs / 1000 + utcOffsetHours * 3600) % DAY;
+  return s < 0 ? s + DAY : s;
+}
 
 // 12시 = 0, 시계 방향 양수. 시침은 분, 분침은 초를 반영.
-export function handAngles(date) {
-  const s = date.getSeconds() + date.getMilliseconds() / 1000;
-  const m = date.getMinutes() + s / 60;
-  const h = (date.getHours() % 12) + m / 60;
-  return { hour: (h / 12) * TAU, minute: (m / 60) * TAU, second: (s / 60) * TAU };
+export function handAngles(sec) {
+  return {
+    hour: ((sec / 3600) % 12) / 12 * TAU,
+    minute: ((sec / 60) % 60) / 60 * TAU,
+    second: (sec % 60) / 60 * TAU,
+  };
 }
 
-export function hourSlots(n) {
-  if (!Number.isInteger(n) || n < 1 || 12 % n !== 0) throw new Error(`n must divide 12: ${n}`);
-  return Array.from({ length: n }, (_, i) => (12 / n) * (i + 1));
-}
-
-export function angleForHour(h) {
-  return ((h % 12) / 12) * TAU;
-}
-
-// Hands scripted from an hour angle: the minute hand turns 12× as fast, as in a real
-// movement, so it lands on XII at every whole hour.
-export function scriptedHands(hour, second) {
-  return { hour, minute: hour * 12, second };
+// 18 000 bph: 초침은 미끄러지지 않고 1초에 다섯 번 끊어 움직임.
+export function beatSecond(second, bps = 5) {
+  const step = TAU / 60 / bps;
+  return Math.floor(second / step + 1e-9) * step;
 }
 
 export function mixHands(a, b, t, out = {}) {
@@ -30,13 +29,10 @@ export function mixHands(a, b, t, out = {}) {
   return out;
 }
 
-export function normalizeAngle(a) {
-  const r = ((a % TAU) + TAU) % TAU;
-  return TAU - r < 1e-6 ? 0 : r;
-}
+const pad = (n) => String(Math.floor(n)).padStart(2, '0');
 
-// 18 000 bph: the seconds hand steps five times a second instead of gliding.
-export function beatSecond(second, bps = 5) {
-  const step = TAU / 60 / bps;
-  return Math.floor(second / step + 1e-9) * step;
+// 'HH:MM:SS' (24시간제)
+export function formatClock(sec, withSeconds = true) {
+  const hm = `${pad((sec / 3600) % 24)}:${pad((sec / 60) % 60)}`;
+  return withSeconds ? `${hm}:${pad(sec % 60)}` : hm;
 }

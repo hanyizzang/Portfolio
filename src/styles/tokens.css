@@ -1,45 +1,40 @@
-@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-300.woff2') format('woff2'); font-weight: 300; font-display: swap; }
-@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-300i.woff2') format('woff2'); font-weight: 300; font-style: italic; font-display: swap; }
-@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-400i.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
-@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/CormorantGaramond-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
-@font-face { font-family: 'Noto Serif KR'; src: url('/fonts/NotoSerifKR-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Pretendard'; src: url('/fonts/Pretendard-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 
 :root {
-  --color-bg: #0a0c14;
-  --color-silver: #c9ccd3;
-  --color-overlap-text: #0a0c14;
-  --color-panel: #1a1c22;
-  --color-silver-dim: rgb(201 204 211 / 0.56);
-  --color-silver-faint: rgb(201 204 211 / 0.18);
-  --color-hairline: rgb(201 204 211 / 0.22);
-  --color-bg-veil: rgb(10 12 20 / 0.72);
+  /* 은판 다이얼: 문자판처럼 은회색 바탕에 검정 인쇄, 바늘만 청강색. HOME과 연락처는 밤(검정). */
+  --dial: #d6d8d9;
+  --dial-hi: #e5e7e7;
+  --dial-lo: #c2c4c6;
+  --panel: #cbcdce; /* 이미지가 뜨기 전 자리 */
+  --ink: #000;
+  --ink-2: rgb(0 0 0 / 0.62);
+  --ink-3: rgb(0 0 0 / 0.42);
+  --line: rgb(0 0 0 / 0.18);
+  --accent: #0b2c92; /* 청강 바늘: 지금 움직이는 것, 가리키는 것에만 */
+  --night: #000;
+  --night-glow: #1c3170; /* 시계 바로 뒤에서 시계를 따라다니는 작은 남빛 */
+  --night-far: #0a1022; /* Contact 뒷면 둘레의 옅은 남빛 */
+  --moon: #dcdedf;
+  --moon-2: rgb(220 222 223 / 0.62);
+  --moon-line: rgb(220 222 223 / 0.24);
+  --gilt: #d4b24c; /* 밤의 바늘. 다이얼 레이어(difference)에서는 은판 위에서 청강색으로 보임 */
 
-  --font-display: 'Cormorant Garamond', 'Noto Serif KR', serif;
-  --font-serif-en: 'Cormorant Garamond', serif;
-  --font-serif-ko: 'Noto Serif KR', 'Cormorant Garamond', serif;
-  --font-sans: 'Pretendard', system-ui, sans-serif;
+  --font: 'Instrument Sans Variable', 'Pretendard Variable', Pretendard, system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  /* 문자판 숫자: 로마 숫자와 큰 숫자에만 */
+  --numeral: 'Bodoni Moda Variable', 'Bodoni 72', Didot, 'Times New Roman', serif;
 
-  /* Type scale: fluid, editorial contrast between huge display and tiny tracked labels. */
-  --text-label: 11px;
-  --text-small: 13px;
-  --text-body: clamp(14px, 0.9vw + 8px, 16px);
-  --text-lead: clamp(20px, 1.4vw + 12px, 30px);
-  --text-title: clamp(30px, 3.2vw + 12px, 64px);
-  --text-display: clamp(52px, 8vw, 148px);
-  --tracking-label: 0.24em;
+  --fs-small: 0.875rem;
+  --fs-body: 1.0625rem;
+  --fs-title: clamp(1.375rem, 1.1rem + 1.1vw, 2.125rem);
+  --fs-lead: clamp(1.5rem, 1rem + 1.9vw, 2.625rem);
+  --fs-display: clamp(2.25rem, 4.5vw, 5.75rem);
+  --fs-giant: clamp(3.25rem, 9.6vw, 10.5rem);
 
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 16px;
-  --space-4: 24px;
-  --space-5: 40px;
-  --space-6: 64px;
-  --space-7: 104px;
-  --gutter: clamp(20px, 4vw, 56px);
+  --pad: clamp(20px, 3.4vw, 56px);
+  --nav-h: clamp(56px, 6vw, 76px);
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* 째깍: 살짝 지나쳤다 돌아오는 바늘의 움직임 */
+  --ease-tick: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
