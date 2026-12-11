@@ -8,9 +8,9 @@ const CHORDS = [
 ];
 const HOLD = 8; // 화음 하나의 길이(초)
 const FADE = 3.5; // 화음이 겹쳐 바뀌는 시간
-const PAD = 0.03; // 패드 음 하나의 크기
-const BELL = 0.05; // 종소리 크기
-const LEVEL = 0.8; // 배경음 전체 크기
+const PAD = 0.07; // 패드 음 하나의 크기
+const BELL = 0.14; // 종소리 크기
+const LEVEL = 1.6; // 배경음 전체 크기 (효과음과 같은 주 음량 0.35를 한 번 더 거침)
 
 export function startMusic(context, destination) {
   const bus = context.createGain();
@@ -51,11 +51,13 @@ export function startMusic(context, destination) {
   }
 
   function chord(notes, at) {
-    // 패드: 음마다 살짝 어긋난 사인파 두 개가 천천히 맥놀이
-    for (const f of notes) {
-      voice(f, at, PAD, FADE, HOLD - FADE, FADE + 1, -4);
-      voice(f, at, PAD, FADE, HOLD - FADE, FADE + 1, 4);
-    }
+    // 패드: 음마다 살짝 어긋난 사인파 두 개가 천천히 맥놀이. 노트북 스피커에서도 들리게 한 옥타브 위,
+    // 맨 아래 음만 원래 높이로 받침
+    notes.forEach((f, n) => {
+      const pitch = n === 0 ? f : f * 2;
+      voice(pitch, at, PAD, FADE, HOLD - FADE, FADE + 1, -4);
+      voice(pitch, at, PAD, FADE, HOLD - FADE, FADE + 1, 4);
+    });
     // 종소리: 화음당 1~2번, 한 옥타브 위에서 짧게 울리고 잔향으로 사라짐
     const bells = 1 + (Math.random() < 0.5);
     for (let i = 0; i < bells; i++) {
