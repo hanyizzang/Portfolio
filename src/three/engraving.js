@@ -12,11 +12,11 @@ const SERIF = '"Bodoni Moda Variable", serif';
 const SANS = '"Instrument Sans Variable", "Pretendard Variable", sans-serif';
 
 export async function createEngraving(rig, profile, renderer) {
-  const sentence = profile.contact.engraving;
+  const { engraving: sentence, roleEn } = profile.contact;
   await Promise.all([
     document.fonts.load(`italic 400 80px ${SERIF}`, profile.nameEn),
     document.fonts.load(`400 80px ${SERIF}`, profile.email),
-    document.fonts.load(`500 40px "Instrument Sans Variable"`, profile.roleEn),
+    document.fonts.load(`500 40px "Instrument Sans Variable"`, roleEn),
     document.fonts.load(`500 40px "Pretendard Variable"`, sentence),
   ]).catch(() => {});
 
@@ -85,7 +85,7 @@ export async function createEngraving(rig, profile, renderer) {
   let y = cy - total / 2 + nameSize * 0.3;
   line(profile.nameEn, `italic 400 ${nameSize}px ${SERIF}`, y, nameSize, { track: -2 });
   y += gaps.role;
-  line(profile.roleEn, `500 ${roleSize}px ${SANS}`, y, roleSize, { track: 6 });
+  line(roleEn, `500 ${roleSize}px ${SANS}`, y, roleSize, { track: 6 });
   y += gaps.rule;
   rule(y, 215);
   y += gaps.text;

@@ -9,6 +9,14 @@ const line = (r0, r1, deg, cls = '') => `<path${cls ? ` class="${cls}"` : ''} d=
 const svg = (body, box, cls = '') =>
   `<svg class="dial-svg ${cls}" viewBox="${-box} ${-box} ${box * 2} ${box * 2}" fill="none" stroke="currentColor">${body}</svg>`;
 
+export function loadingDialSvg() {
+  const marks = Array.from({ length: 60 }, (_, i) => line(i % 5 === 0 ? 40 : 42, 46, i * 6));
+  return `<svg class="load-dial" viewBox="-48 -48 96 96" aria-hidden="true" fill="none" stroke="currentColor">
+    <g class="load-marks">${marks.join('')}</g>
+    <g class="load-hand" transform="rotate(0)"><path d="M0 6V-42"/><circle r="1.45" fill="currentColor" stroke="none"/></g>
+  </svg>`;
+}
+
 // 화면 테두리 눈금. el은 화면 전체를 덮는 고정 레이어. 화면 가운데 기준이라 움직이지 않음.
 export function mountDial(el) {
   el.innerHTML = '<svg class="dial-frame" data-frame fill="none" stroke="currentColor"><path class="minor" data-minor /><path data-major /></svg>';

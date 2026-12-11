@@ -36,7 +36,7 @@ body::after {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(circle var(--gr, 34vmin) at var(--gx, 50%) var(--gy, 46%), var(--night-glow) 0%, var(--night) 100%) var(--night);
+  background: radial-gradient(circle var(--gr, 28vmin) at var(--gx, 50%) var(--gy, 46%), var(--night-glow) 0%, var(--night) 100%) var(--night);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.9s var(--ease-in-out);
@@ -59,7 +59,7 @@ h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 img { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; }
 
 /* 한글은 단어 중간에서 끊기지 않게 */
 h1, h2, h3, p, dd, dt, li { word-break: keep-all; overflow-wrap: break-word; }
@@ -185,46 +185,26 @@ h1, h2, h3, p, dd, dt, li { word-break: keep-all; overflow-wrap: break-word; }
 .nav-links a:hover::after,
 .nav-links a[aria-current='true']::after { transform: scaleX(1); }
 
-/* ── 화면 전환: 바늘이 한 바퀴 돌며 화면을 덮고, 한 바퀴 더 돌며 걷어냄 ── */
+/* ── 페이지 전환 덮개 ── */
 .curtain {
   position: fixed;
   inset: 0;
   z-index: 50;
   background: var(--ink);
   pointer-events: none;
+  opacity: 0;
   visibility: hidden;
+}
+.curtain.is-on {
+  opacity: 1;
+  visibility: visible;
   -webkit-mask-image: conic-gradient(from 0deg at var(--x, 50%) var(--y, 50%), #000 var(--a), transparent 0);
           mask-image: conic-gradient(from 0deg at var(--x, 50%) var(--y, 50%), #000 var(--a), transparent 0);
 }
-.curtain.is-on { visibility: visible; }
 .curtain.is-out {
   -webkit-mask-image: conic-gradient(from 0deg at var(--x, 50%) var(--y, 50%), transparent var(--a), #000 0);
           mask-image: conic-gradient(from 0deg at var(--x, 50%) var(--y, 50%), transparent var(--a), #000 0);
 }
-
-/* ── 작업물 위에서만 보이는 커서 ── */
-.cursor {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 60;
-  width: 84px;
-  height: 84px;
-  margin: -42px 0 0 -42px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--dial);
-  display: grid;
-  place-items: center;
-  font-size: var(--fs-small);
-  font-weight: 500;
-  pointer-events: none;
-  will-change: transform;
-  clip-path: circle(0% at 50% 50%);
-  transition: clip-path 0.35s var(--ease-out);
-}
-.cursor.is-on { clip-path: circle(50% at 50% 50%); }
-@media (pointer: coarse) { .cursor { display: none; } }
 
 .toast {
   position: fixed;
