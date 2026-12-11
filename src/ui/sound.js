@@ -1,4 +1,5 @@
 import { SYNTHS } from '../logic/synth.js';
+import { startMusic } from './music.js';
 
 const SILENCE = 0.0001;
 const VOLUME = 0.35;
@@ -34,6 +35,7 @@ export function mountSound(button) {
           buffers[name] = context.createBuffer(1, data.length, context.sampleRate);
           buffers[name].copyToChannel(data, 0);
         }
+        startMusic(context, output); // 첫 손짓(보통 용두 누르기) 뒤로 배경음이 천천히 들어옴
       }
       if (context.state !== 'running') return context.resume().catch(() => {});
     } catch {}
@@ -126,16 +128,16 @@ export function mountSound(button) {
       lastTick = t;
       play('handTick', t, 0.5);
     },
-    // 다이얼이 도는 동안 톱니마다 딸깍. 한 프레임에 여러 칸을 넘으면 칸 수만큼 25ms 간격으로 이어 울림
-    // (최대 4번, 초당 40번 이하). 매번 음높이를 살짝 흔들어 기계적으로 들리지 않게
+    // 다이얼이 도는 동안 톱니마다 맑은 '틱'. 한 프레임에 여러 칸을 넘으면 최대 2번까지
+    // 70ms 간격으로 이어 울림(초당 14번 이하). 음높이는 아주 살짝만 흔듦
     ratchet(count = 1) {
       if (!ready()) return;
       const now = context.currentTime;
-      for (let i = 0; i < Math.min(count, 4); i++) {
-        const t = Math.max(now, lastRatchet + 0.025);
-        if (t > now + 0.1) return;
+      for (let i = 0; i < Math.min(count, 2); i++) {
+        const t = Math.max(now, lastRatchet + 0.07);
+        if (t > now + 0.15) return;
         lastRatchet = t;
-        play('ratchet', t, 0.6).source.playbackRate.value = 0.92 + Math.random() * 0.16;
+        play('ratchet', t, 1).source.playbackRate.value = 0.98 + Math.random() * 0.04;
       }
     },
     // 사각사각: 조각칼 긁는 소리를 duration 동안 반복, 끝에서 서서히 사라짐

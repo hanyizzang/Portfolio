@@ -56,8 +56,8 @@ export function mountWheel(section, works, { scrollTo, onTick, onDetent }) {
     const progress = wheelProgress(y, geo, n);
     const p = magnet(progress);
     const pinned = y >= geo.top && y <= geo.bottom - geo.vh;
-    // 작업 하나 사이에 톱니 24칸: 돌리는 동안 다라라락
-    const nextDetent = Math.round(p * 24);
+    // 작업 하나 사이에 톱니 12칸: 돌리는 동안 다라라락
+    const nextDetent = Math.round(p * 12);
     if (!force && nextDetent !== detent && pinned) onDetent(Math.abs(nextDetent - detent));
     detent = nextDetent;
     ring.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) rotate(${(W.base - p * W.step).toFixed(2)}deg)`;
