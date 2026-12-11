@@ -24,7 +24,7 @@ export function renderNav(profile) {
       <a href="${BASE}#about" data-section="about">About</a>
       <a href="${BASE}#contact" data-section="contact">Contact</a>
     </nav>
-    <button class="sound-toggle" type="button" data-sound aria-pressed="true" hidden>Sound</button>`;
+    <button class="sound-toggle" type="button" data-sound aria-label="소리" aria-pressed="true" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-sound-label>Sound on</span></button>`;
 }
 
 export function renderHome(profile, works) {
