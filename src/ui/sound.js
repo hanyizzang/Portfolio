@@ -126,9 +126,9 @@ export function mountSound(button) {
       const t = context.currentTime;
       if (t - lastTick < 0.12) return;
       lastTick = t;
-      play('handTick', t, 0.5);
+      play('handTick', t, 0.3);
     },
-    // 다이얼이 도는 동안 톱니마다 맑은 '틱'. 한 프레임에 여러 칸을 넘으면 최대 2번까지
+    // 다이얼이 도는 동안 톱니마다 여린 '틱'. 한 프레임에 여러 칸을 넘으면 최대 2번까지
     // 70ms 간격으로 이어 울림(초당 14번 이하). 음높이는 아주 살짝만 흔듦
     ratchet(count = 1) {
       if (!ready()) return;
@@ -137,7 +137,8 @@ export function mountSound(button) {
         const t = Math.max(now, lastRatchet + 0.07);
         if (t > now + 0.15) return;
         lastRatchet = t;
-        play('ratchet', t, 1).source.playbackRate.value = 0.98 + Math.random() * 0.04;
+        // 세기를 조금씩 달리해 손으로 돌리는 느낌, 어느 한 칸도 도드라지지 않게
+        play('ratchet', t, 0.8 + Math.random() * 0.3).source.playbackRate.value = 0.98 + Math.random() * 0.04;
       }
     },
     // 사각사각: 조각칼 긁는 소리를 duration 동안 반복, 끝에서 서서히 사라짐

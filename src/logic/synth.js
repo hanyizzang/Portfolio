@@ -87,11 +87,17 @@ export const SYNTHS = {
     thump(o, sr, 0, 260, 0.014, 0.5);
     return normalize(o, 0.6);
   },
-  // 다이얼 톱니 한 칸: 잡음 없이 낮고 둥글게 울리는 '톡' (은은하게, 고음은 아주 조금만)
+  // 다이얼 톱니 한 칸: 가운데 음역의 짧고 여린 '틱'. 시작을 1.5ms 정도 둥글려 하나하나 튀지 않고,
+  // 빨리 사라져서 이어지면 한 줄의 '드르륵'처럼 섞임
   ratchet(sr) {
-    const o = buf(sr, 0.12);
-    ping(o, sr, 0, [[1480, 0.035, 0.7], [2220, 0.014, 0.1], [740, 0.03, 0.25]], 1);
-    return normalize(o, 0.6);
+    const o = buf(sr, 0.06);
+    const partials = [[2100, 0.013, 0.7], [3150, 0.007, 0.12], [1050, 0.01, 0.18]];
+    for (let i = 0; i < o.length; i++) {
+      const t = i / sr;
+      const attack = 1 - Math.exp(-t / 0.0015);
+      for (const [f, decay, amp] of partials) o[i] += Math.sin(2 * Math.PI * f * t) * Math.exp(-t / decay) * amp * attack;
+    }
+    return normalize(o, 0.5);
   },
   // Two seconds of graver scratches: band-limited noise in short strokes.
   engrave(sr) {
