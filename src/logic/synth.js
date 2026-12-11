@@ -87,12 +87,11 @@ export const SYNTHS = {
     thump(o, sr, 0, 260, 0.014, 0.5);
     return normalize(o, 0.6);
   },
-  // 다이얼 톱니 한 칸: 잡음 없이 맑게 울리는 짧은 '틱' (유리잔을 살짝 튕긴 느낌)
+  // 다이얼 톱니 한 칸: 잡음 없이 낮고 둥글게 울리는 '톡' (은은하게, 고음은 아주 조금만)
   ratchet(sr) {
-    const o = buf(sr, 0.08);
-    click(o, sr, 0, 0.0004, 0.2, 40);
-    ping(o, sr, 0, [[2640, 0.02, 0.6], [5280, 0.008, 0.18], [3960, 0.012, 0.14]], 1);
-    return normalize(o, 0.7);
+    const o = buf(sr, 0.12);
+    ping(o, sr, 0, [[1480, 0.035, 0.7], [2220, 0.014, 0.1], [740, 0.03, 0.25]], 1);
+    return normalize(o, 0.6);
   },
   // Two seconds of graver scratches: band-limited noise in short strokes.
   engrave(sr) {
