@@ -18,7 +18,7 @@ function withMeta(src, { title, description, image }) {
     .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${esc(description)}" />${og}`);
 }
 
-const home = { title: `${profile.nameEn} — ${profile.roleEn}`, description: profile.description, image: `${BASE}${works[0].cover.src}` };
+const home = { title: `${profile.nameEn} — ${profile.roleEn}`, description: profile.description, image: works[0].cover.src };
 writeFileSync('dist/index.html', withMeta(html, home));
 writeFileSync('dist/404.html', withMeta(html, { ...home, title: `404 — ${profile.nameEn}` }));
 for (const w of works) {
@@ -27,7 +27,7 @@ for (const w of works) {
   writeFileSync(`dist/work/${w.slug}/index.html`, withMeta(html.replace(' class="is-gate"', ''), {
     title: `${w.title} — ${profile.nameEn}`,
     description: w.summary,
-    image: `${BASE}${w.cover.src}`,
+    image: w.cover.src,
   }));
 }
 console.log(`prerendered ${works.length} work pages + 404.html`);

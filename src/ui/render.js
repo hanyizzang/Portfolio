@@ -10,7 +10,7 @@ const projectDetails = import.meta.glob('./project-details/*.html', {
   import: 'default',
 });
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const asset = (src) => `${BASE}${src}`;
+const asset = (src) => (/^https?:/.test(src) ? src : `${BASE}${src}`);
 
 const picture = (im, { eager = false, sizes = '100vw' } = {}) =>
   `<img src="${asset(im.src)}" alt="${esc(im.alt)}" width="${im.w}" height="${im.h}" sizes="${sizes}" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} />`;

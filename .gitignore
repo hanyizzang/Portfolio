@@ -8,3 +8,4 @@ assets-src/
 *.blend1
 .claude/settings.local.json
 captures/
+supabase/.temp/

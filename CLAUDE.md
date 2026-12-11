@@ -7,7 +7,7 @@
 ## 기준 문서
 - 스펙: `docs/superpowers/specs/2026-12-11-time-dial-redesign-design.md` (§8 개정이 §4의 히어로·Contact보다 우선. 2026-12-10 문서들은 대체됨. 시계 모델 규격 §9만 유효)
 - 스펙의 **[결정]** 항목은 사용자 결정. 임의 변경 금지, 필요하면 먼저 제안.
-- 내용(작업물, 프로필, 문구)은 임시. `src/data/`와 `public/works/`만 바꾸면 교체됨.
+- 내용(작업물, 프로필, 문구)은 임시. `src/data/`, `src/ui/project-details/`, `public/project-art/`, Storage 커버(`scripts/upload-covers.mjs`)를 바꾸면 교체됨.
 
 ## 스택과 명령
 - Vite + Three.js + GSAP + Lenis, 바닐라 JS
