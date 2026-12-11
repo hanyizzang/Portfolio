@@ -1,6 +1,8 @@
 import '@fontsource-variable/instrument-sans/wght.css';
 import '@fontsource-variable/bodoni-moda/opsz.css';
 import '@fontsource-variable/bodoni-moda/opsz-italic.css';
+import '@fontsource-variable/noto-sans-kr';
+import '@fontsource/space-mono/latin-700.css';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './styles/tokens.css';
 import './styles/base.css';
@@ -12,11 +14,12 @@ import { profile } from './data/profile.js';
 import { works, workBySlug, nextWork, validateWorks } from './data/works.js';
 import { parseRoute, workPath } from './logic/router.js';
 import { secondsOfDay, formatClock } from './logic/clock.js';
-import { posesFor, clamp01, contactPhase } from './logic/poses.js';
+import { CONTACT, posesFor, clamp01, contactPhase } from './logic/poses.js';
 import { renderNav, renderHome, renderCase, renderLost } from './ui/render.js';
 import { mountDial } from './ui/dial.js';
 import { mountWheel } from './ui/wheel.js';
 import { mountProjectMotion } from './ui/project-motion.js';
+import { mountSound } from './ui/sound.js';
 
 const BASE = import.meta.env.BASE_URL;
 const html = document.documentElement;
@@ -42,6 +45,7 @@ const viewport = () => ({ w: html.clientWidth, h: window.innerHeight });
 
 $('#nav').innerHTML = renderNav(profile);
 homeEl.innerHTML = renderHome(profile, works);
+const sound = mountSound($('[data-sound]'));
 
 // ── 부드러운 스크롤 ──
 const lenis = reducedMotion ? null : new Lenis({ autoRaf: true, lerp: 0.11 });
@@ -221,9 +225,12 @@ function enter() {
   gsap.to(intro, { hands: 1, duration: 2, ease: 'power3.inOut', delay: 0.3 });
 }
 gateBtn.disabled = true;
-gateBtn.addEventListener('click', enter);
+gateBtn.addEventListener('click', () => {
+  sound.lid();
+  enter();
+});
 
-// ── 연락처: 뒷면이 화면을 채우면 각인이 한 줄씩 새겨짐 ──
+// ── 연락처: 뒷면에 이름이 새겨짐 ──
 const contactEl = $('#contact');
 const hitEl = $('.contact-hit');
 const reveal = { v: 0 };
@@ -233,11 +240,26 @@ let phase = null;
 function syncReveal() {
   if (!engraving) return;
   const show = () => engraving.setReveal(reveal.v);
-  if (phase === 'back') gsap.to(reveal, { v: 1, duration: reducedMotion ? 0 : 2.8, ease: 'none', delay: 0.25, overwrite: true, onUpdate: show });
-  else if (phase === null) { gsap.killTweensOf(reveal); reveal.v = 0; show(); }
+  if (phase === 'back' && reveal.v < 1) {
+    const duration = reducedMotion ? 0 : 2.8;
+    gsap.to(reveal, { v: 1, duration, ease: 'none', delay: 0.25, overwrite: true, onStart: () => sound.engrave(duration), onUpdate: show });
+  } else if (phase === null) {
+    gsap.killTweensOf(reveal);
+    sound.stopEngraving();
+    reveal.v = 0;
+    show();
+  }
 }
 function updateContact() {
-  const next = contactPhase(window.scrollY, contactTop, window.innerHeight);
+  const height = window.innerHeight;
+  let y = window.scrollY;
+  // 각인이 끝날 때까지 시계가 뒷면 자세에 머무는 마지막 위치에 멈춘다.
+  const holdAt = Math.floor(contactTop + height * CONTACT.hold);
+  if (y > holdAt && reveal.v < 1 && !reducedMotion && !html.classList.contains('no-watch')) {
+    scrollTo(holdAt, true);
+    y = holdAt;
+  }
+  const next = contactPhase(y, contactTop, height);
   if (next === phase) return;
   phase = next;
   contactEl.dataset.phase = next ?? '';
@@ -250,7 +272,7 @@ function measure() {
 $('[data-restart]').addEventListener('click', () => scrollTo(0));
 
 // ── 작업 휠 ──
-const wheel = mountWheel($('#works'), works, { scrollTo });
+const wheel = mountWheel($('#works'), works, { scrollTo, onTick: sound.tick });
 
 function onScroll() {
   if (view !== 'home') return;
@@ -471,6 +493,7 @@ const navLinks = $$('.nav-links a');
 const spy = new IntersectionObserver((entries) => {
   for (const en of entries) {
     if (!en.isIntersecting) continue;
+    if (view === 'home' && html.dataset.at && html.dataset.at !== en.target.id) sound.transition();
     for (const a of navLinks) a.setAttribute('aria-current', String(a.dataset.section === en.target.id));
     html.dataset.at = en.target.id;
   }

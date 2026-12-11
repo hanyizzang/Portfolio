@@ -23,7 +23,8 @@ export function renderNav(profile) {
       <a href="${BASE}#works" data-section="works">Work</a>
       <a href="${BASE}#about" data-section="about">About</a>
       <a href="${BASE}#contact" data-section="contact">Contact</a>
-    </nav>`;
+    </nav>
+    <button class="sound-toggle" type="button" data-sound aria-pressed="true" hidden>Sound</button>`;
 }
 
 export function renderHome(profile, works) {
@@ -39,22 +40,17 @@ export function renderHome(profile, works) {
         <!-- 시계와 겹치는 부분만 검정으로 덧씌우는 같은 문구 -->
         <div class="hero-headline is-over" aria-hidden="true" data-over>${headline}</div>
       </div>
-      <div class="hero-foot">
-        <p>${esc(profile.roleEn)}</p>
-      </div>
       <div class="hero-load" id="hero-load" role="progressbar" aria-label="시계를 불러오는 중" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="load-indicator">${loadingDialSvg()}<span class="load-count" data-load-text>00</span></div>
       </div>
       <p class="hero-fallback-time" data-fallback-time></p>
-      <button class="gate" type="button" data-gate aria-label="용두를 눌러 시작"></button>
+      <button class="gate" type="button" data-gate lang="en">
+        <span class="gate-hint">Press the crown</span>
+      </button>
     </section>
 
-    <section class="works" id="works" aria-labelledby="works-title" style="--n:${works.length}">
+    <section class="works" id="works" aria-label="Work" style="--n:${works.length}">
       <div class="works-stage">
-        <header class="works-head">
-          <h2 id="works-title">Selected work</h2>
-        </header>
-
         <div class="wheel" data-wheel>
           <div class="wheel-dial" aria-hidden="true"><div class="wheel-ring" data-wheel-ring></div></div>
           <ol class="wheel-items">
@@ -72,7 +68,7 @@ export function renderHome(profile, works) {
         <div class="works-info" data-wheel-info aria-live="polite">
           <h3 class="works-title" data-info="title"></h3>
           <p class="works-meta" data-info="kind"></p>
-          <a class="works-open" data-info="link" href="${BASE}">프로젝트 보기</a>
+          <a class="works-open" data-info="link" href="${BASE}">view</a>
         </div>
 
         <ol class="works-index" aria-label="작업 목록">
@@ -86,7 +82,7 @@ export function renderHome(profile, works) {
       <div class="about-pin">
         <div class="about-top">
           <h2 class="about-title" id="about-title">About</h2>
-          <p class="about-lead">${esc(a.lead)}</p>
+          <p class="about-lead">${a.lead.map(esc).join('<br>')}</p>
         </div>
         <div class="about-cols">
           <section>
@@ -121,7 +117,7 @@ export function renderHome(profile, works) {
         <div class="contact-plain">
           <p class="contact-name">${esc(profile.nameEn)}</p>
           <p>${esc(profile.contact.roleEn)}</p>
-          <p>${esc(profile.contact.engraving)}</p>
+          <p class="contact-message">${esc(profile.contact.engraving)}</p>
           <a href="mailto:${esc(profile.email)}">${esc(profile.email)}</a>
         </div>
         <button class="contact-hit" type="button" data-copy aria-label="이메일 주소 복사: ${esc(profile.email)}"></button>
@@ -132,7 +128,7 @@ export function renderHome(profile, works) {
           </ul>
         </div>
         <div class="contact-end">
-          <button class="contact-restart" type="button" data-restart>처음으로</button>
+          <button class="contact-restart" type="button" data-restart>Rewind</button>
           <p>© ${new Date().getFullYear()} ${esc(profile.nameEn)}</p>
         </div>
       </div>
@@ -144,7 +140,11 @@ export function renderCase(work, next, nextIndex) {
   return `
     <article class="case">
       <div class="case-controls">
-        <a class="case-back" href="${BASE}#works" data-link="home" data-return-work="${esc(work.slug)}">모든 작업</a>
+        <a class="case-back" href="${BASE}#works" data-link="home" data-return-work="${esc(work.slug)}" aria-label="모든 작업으로 돌아가기">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5m7-7-7 7 7 7" />
+          </svg>
+        </a>
       </div>
       <div class="project-layout">${artboard}</div>
       <a class="case-next" href="${workPath(BASE, next.slug)}" data-work="${esc(next.slug)}">

@@ -3,21 +3,22 @@ import { wrapToChords } from '../logic/engraveLayout.js';
 
 const S = 2048; // canvas size
 const R = S * 0.46; // usable circle radius on the canvas
-const MAX_LINES = 16;
-
-// 뒷면 각인. 이름, 한 문장, 이메일을 원 안에 배치해 캔버스에 그리고, Back 표면을 따라 붙인 데칼에 입힘.
-// uReveal이 한 줄씩 왼쪽에서 오른쪽으로 쓸고 지나가며 조각칼 끝이 빛남. 글자 모양과 무관해서
-// 한글도 같은 방식으로 새겨짐.
+// 뒷면 각인은 Back 표면을 따라 붙인 데칼에 입힘.
+// uReveal에 따라 이름이 왼쪽에서 오른쪽으로 드러남.
 const SERIF = '"Bodoni Moda Variable", serif';
 const SANS = '"Instrument Sans Variable", "Pretendard Variable", sans-serif';
+const MESSAGE_SIZE = 52;
+const MAIL_SIZE = 60;
+const MESSAGE_FONT = `300 ${MESSAGE_SIZE}px "Pretendard Variable", sans-serif`;
+const MAIL_FONT = `300 ${MAIL_SIZE}px "Pretendard Variable", sans-serif`;
 
 export async function createEngraving(rig, profile, renderer) {
   const { engraving: sentence, roleEn } = profile.contact;
   await Promise.all([
     document.fonts.load(`italic 400 80px ${SERIF}`, profile.nameEn),
-    document.fonts.load(`400 80px ${SERIF}`, profile.email),
+    document.fonts.load(MESSAGE_FONT, sentence),
+    document.fonts.load(MAIL_FONT, profile.email),
     document.fonts.load(`500 40px "Instrument Sans Variable"`, roleEn),
-    document.fonts.load(`500 40px "Pretendard Variable"`, sentence),
   ]).catch(() => {});
 
   const canvas = document.createElement('canvas');
@@ -31,19 +32,17 @@ export async function createEngraving(rig, profile, renderer) {
   const cx = S / 2;
   const cy = S / 2;
 
-  const lines = []; // { x0, y0, x1, y1 } canvas px
   let overflow = false;
   const fits = (y0, y1, halfW) => [y0, y1].every((y) => halfW <= Math.sqrt(Math.max(0, R * R - (y - cy) ** 2)));
-  const line = (text, font, y, size, { track = 0 } = {}) => {
+  const line = (text, font, y, { track = 0 } = {}) => {
     g.font = font;
     if ('letterSpacing' in g) g.letterSpacing = `${track}px`;
-    const w = g.measureText(text).width;
+    const bounds = g.measureText(text);
     g.fillText(text, cx, y);
-    const y0 = y - size * 0.82;
-    const y1 = y + size * 0.22;
-    if (!fits(y0, y1, w / 2)) overflow = true;
-    lines.push({ x0: cx - w / 2 - 8, y0, x1: cx + w / 2 + 8, y1 });
-    return w;
+    const y0 = y - bounds.actualBoundingBoxAscent - 8;
+    const y1 = y + bounds.actualBoundingBoxDescent + 8;
+    if (!fits(y0, y1, Math.max(bounds.actualBoundingBoxLeft, bounds.actualBoundingBoxRight))) overflow = true;
+    return { x0: cx - bounds.actualBoundingBoxLeft - 8, y0, x1: cx + bounds.actualBoundingBoxRight + 8, y1 };
   };
   // 눈금자: 가는 선 위에 분 눈금, 다섯 칸마다 긴 눈금
   const rule = (y, half) => {
@@ -53,7 +52,6 @@ export async function createEngraving(rig, profile, renderer) {
       const x = cx + (i / 10) * half;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - (i % 5 ? 9 : 18)); g.stroke();
     }
-    lines.push({ x0: cx - half - 8, y0: y - 24, x1: cx + half + 8, y1: y + 10 });
   };
 
   // 가장자리의 분 눈금 띠 (미리 새겨져 있고, 쓸고 지나가지 않음)
@@ -74,28 +72,24 @@ export async function createEngraving(rig, profile, renderer) {
   // 세로 리듬: 전체 높이를 먼저 재서 원의 가운데에 맞춤
   const nameSize = 228;
   const roleSize = 52;
-  const textSize = 74;
-  const textLh = textSize * 1.6;
-  const mailSize = 116;
-  g.font = `500 ${textSize}px ${SANS}`;
+  const textLh = MESSAGE_SIZE * 1.6;
+  g.font = MESSAGE_FONT;
   if ('letterSpacing' in g) g.letterSpacing = '0px';
   const textLines = wrapToChords(sentence, (t) => g.measureText(t).width, () => R * 1.25);
-  const gaps = { role: 116, rule: 122, text: 156, mail: 190 };
+  const gaps = { role: 144, rule: 122, text: 156, mail: 190 };
   const total = gaps.role + gaps.rule + gaps.text + (textLines.length - 1) * textLh + gaps.rule + gaps.mail;
-  let y = cy - total / 2 + nameSize * 0.3;
-  line(profile.nameEn, `italic 400 ${nameSize}px ${SERIF}`, y, nameSize, { track: -2 });
+  let y = cy + 64 - total / 2 + nameSize * 0.3;
+  const name = line(profile.nameEn, `italic 400 ${nameSize}px ${SERIF}`, y, { track: -2 });
   y += gaps.role;
-  line(roleEn, `500 ${roleSize}px ${SANS}`, y, roleSize, { track: 6 });
+  line(roleEn, `500 ${roleSize}px ${SANS}`, y, { track: 6 });
   y += gaps.rule;
   rule(y, 215);
   y += gaps.text;
-  for (const l of textLines) { line(l, `500 ${textSize}px ${SANS}`, y, textSize); y += textLh; }
+  for (const l of textLines) { line(l, MESSAGE_FONT, y); y += textLh; }
   y += gaps.rule - textLh;
   rule(y, 215);
   y += gaps.mail;
-  const emailIndex = lines.length;
-  line(profile.email, `400 ${mailSize}px ${SERIF}`, y, mailSize, { track: 2 });
-  if (lines.length > MAX_LINES) throw new Error('engraving: too many lines');
+  const em = line(profile.email, MAIL_FONT, y, { track: 2 });
 
   // Normal map from the glyph mask (Sobel on a blurred copy): bevelled groove edges.
   const ns = 1024;
@@ -164,15 +158,9 @@ export async function createEngraving(rig, profile, renderer) {
   const nrm = geo.attributes.normal;
   for (let i = 0; i < nrm.count; i++) if (nrm.getZ(i) > 0) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i));
 
-  const uLines = Array.from({ length: MAX_LINES }, (_, i) => {
-    const l = lines[i] ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
-    return new THREE.Vector4(l.x0 / S, 1 - l.y1 / S, l.x1 / S, 1 - l.y0 / S); // uv space (v up)
-  });
   const uniforms = {
     uReveal: { value: 0 },
-    uLines: { value: uLines },
-    uCount: { value: lines.length },
-    uGlow: { value: new THREE.Color(0xeef2ff) },
+    uNameBounds: { value: new THREE.Vector4(name.x0 / S, 1 - name.y1 / S, name.x1 / S, 1 - name.y0 / S) },
   };
 
   const mat = new THREE.MeshPhysicalMaterial({
@@ -192,34 +180,17 @@ export async function createEngraving(rig, profile, renderer) {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uReveal; uniform vec4 uLines[${MAX_LINES}]; uniform int uCount; uniform vec3 uGlow;
-        float gEdge = 0.0;
+        uniform float uReveal; uniform vec4 uNameBounds;
         float revealMask(vec2 uv) {
-          float p = uReveal * float(uCount);
-          for (int i = 0; i < ${MAX_LINES}; i++) {
-            if (i >= uCount) break;
-            vec4 b = uLines[i];
-            if (uv.y < b.y || uv.y > b.w) continue;
-            float fi = float(i);
-            if (p >= fi + 1.0) return 1.0;
-            if (p <= fi) return 0.0;
-            float edge = mix(b.x, b.z, p - fi);
-            gEdge = exp(-abs(uv.x - edge) * 260.0) * step(uv.x, edge + 0.004);
-            return step(uv.x, edge);
-          }
-          return 1.0; // ring and anything outside the swept lines
+          vec4 b = uNameBounds;
+          if (uv.x < b.x || uv.x > b.z || uv.y < b.y || uv.y > b.w || uReveal >= 1.0) return 1.0;
+          if (uReveal <= 0.0) return 0.0;
+          float edge = mix(b.x, b.z, uReveal);
+          return step(uv.x, edge);
         }`)
       .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
         float rv = revealMask(vAlphaMapUv);
-        diffuseColor.a *= rv;`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += uGlow * gEdge * 2.5;`);
-    // the glow should show even where the groove isn't cut yet
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `diffuseColor.a = max(diffuseColor.a, gEdge * 0.9);
-       #include <opaque_fragment>`,
-    );
+        diffuseColor.a *= rv;`);
   };
   const decal = new THREE.Mesh(geo, mat);
   decal.name = 'Engraving';
@@ -227,12 +198,10 @@ export async function createEngraving(rig, profile, renderer) {
   back.add(decal);
 
   const corner = new THREE.Vector3();
-  const em = lines[emailIndex];
   const emailCorners = [[em.x0 / S, 1 - em.y0 / S], [em.x1 / S, 1 - em.y0 / S], [em.x0 / S, 1 - em.y1 / S], [em.x1 / S, 1 - em.y1 / S]];
   const toLocal = (u, v) => corner.set((0.5 - u) * (2 * rLocal)+ c.x, (v - 0.5) * (2 * rLocal)+ c.y, bb.min.z);
 
   return {
-    lineCount: lines.length,
     overflow,
     decal,
     setReveal(t) { uniforms.uReveal.value = t; },

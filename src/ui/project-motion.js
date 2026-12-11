@@ -7,7 +7,7 @@ export function mountProjectMotion(root) {
       target.setAttribute('data-motion-revealed', '');
       observer.unobserve(target);
     }
-  });
+  }, { rootMargin: '0px 0px -56px' });
   for (const element of root.querySelectorAll('[data-project-reveal]')) {
     // 이미 보이는 요소는 그대로 둬서 상세 진입과 브라우저 뒤로 가기를 방해하지 않는다.
     if (element.getBoundingClientRect().top < window.innerHeight) continue;
