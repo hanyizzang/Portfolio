@@ -2,7 +2,6 @@ import { SYNTHS } from '../logic/synth.js';
 
 const SILENCE = 0.0001;
 const VOLUME = 0.35;
-const AMBIENT = 0.09; // 바탕 째깍 크기 (다른 소리보다 한참 작게)
 
 export function mountSound(button) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
@@ -11,7 +10,6 @@ export function mountSound(button) {
   let output;
   let noiseBuffer;
   let engraving;
-  let ambient;
   const buffers = {};
   let lastTick = -Infinity;
   let lastRatchet = -Infinity;
@@ -37,7 +35,6 @@ export function mountSound(button) {
           buffers[name].copyToChannel(data, 0);
         }
       }
-      startAmbient();
       if (context.state !== 'running') return context.resume().catch(() => {});
     } catch {}
   }
@@ -79,13 +76,6 @@ export function mountSound(button) {
     return { source, gain };
   }
 
-  // 시계가 살아 있는 소리: 첫 손짓 뒤로 페이지 내내 아주 작게 째깍임
-  function startAmbient() {
-    if (ambient) return;
-    ambient = play('ambient', context.currentTime + 0.6, 0, true);
-    ambient.gain.gain.setTargetAtTime(AMBIENT, context.currentTime + 0.6, 0.8);
-  }
-
   const ready = () => enabled && context?.state === 'running' && !document.hidden;
 
   function stopEngraving() {
@@ -107,7 +97,7 @@ export function mountSound(button) {
     output?.gain.setTargetAtTime(enabled ? VOLUME : 0, context.currentTime, 0.015);
   });
   for (const type of ['pointerup', 'keydown', 'click']) document.addEventListener(type, unlock, { capture: true });
-  // 탭을 떠나면 바탕 소리까지 멈춤
+  // 탭을 떠나면 소리를 멈춤
   document.addEventListener('visibilitychange', () => {
     if (!context) return;
     if (document.hidden) { stopEngraving(); context.suspend().catch(() => {}); } else if (enabled) context.resume().catch(() => {});
@@ -136,13 +126,17 @@ export function mountSound(button) {
       lastTick = t;
       play('handTick', t, 0.5);
     },
-    // 다이얼이 도는 동안 톱니마다 딸깍 (빨라도 초당 25번 이하, 매번 음높이를 살짝 흔들어 자연스럽게)
-    ratchet() {
+    // 다이얼이 도는 동안 톱니마다 딸깍. 한 프레임에 여러 칸을 넘으면 칸 수만큼 25ms 간격으로 이어 울림
+    // (최대 4번, 초당 40번 이하). 매번 음높이를 살짝 흔들어 기계적으로 들리지 않게
+    ratchet(count = 1) {
       if (!ready()) return;
-      const t = context.currentTime;
-      if (t - lastRatchet < 0.04) return;
-      lastRatchet = t;
-      play('ratchet', t, 0.3).source.playbackRate.value = 0.92 + Math.random() * 0.16;
+      const now = context.currentTime;
+      for (let i = 0; i < Math.min(count, 4); i++) {
+        const t = Math.max(now, lastRatchet + 0.025);
+        if (t > now + 0.1) return;
+        lastRatchet = t;
+        play('ratchet', t, 0.6).source.playbackRate.value = 0.92 + Math.random() * 0.16;
+      }
     },
     // 사각사각: 조각칼 긁는 소리를 duration 동안 반복, 끝에서 서서히 사라짐
     engrave(duration) {

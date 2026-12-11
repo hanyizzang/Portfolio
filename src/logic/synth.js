@@ -80,13 +80,6 @@ export const SYNTHS = {
     click(o, sr, 0.045, 0.0012, 0.5, 6);
     return normalize(o, 0.85);
   },
-  // 바탕 째깍: 2초에 똑·딱 두 번. 실제 무브먼트(1초 5번)보다 느리게, 낮고 작게.
-  ambient(sr) {
-    const o = buf(sr, 2);
-    tick(o, sr, 0, 0.62, 1, 10);
-    tick(o, sr, 1, 0.55, 0.75, 11);
-    return normalize(o, 0.5);
-  },
   // 작업 휠 한 칸: 둥근 멈춤쇠 소리 (높은 금속성은 덜고 낮은 몸통을 살림)
   handTick(sr) {
     const o = buf(sr, 0.12);
