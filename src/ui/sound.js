@@ -16,8 +16,13 @@ export function mountSound(button) {
   let lastRatchet = -Infinity;
   let enabled = true;
 
+  const label = button.querySelector('[data-sound-label]');
+  const render = () => {
+    button.setAttribute('aria-pressed', String(enabled));
+    label.textContent = enabled ? 'Sound on' : 'Sound off';
+  };
   try { enabled = localStorage.getItem('portfolio-sound') !== 'off'; } catch {}
-  button.setAttribute('aria-pressed', String(enabled));
+  render();
 
   function unlock() {
     if (!enabled || !AudioContext) return;
@@ -90,13 +95,20 @@ export function mountSound(button) {
     source.stop(at + 0.04);
   }
 
-  button.addEventListener('click', () => {
+  function toggle() {
     enabled = !enabled;
-    button.setAttribute('aria-pressed', String(enabled));
+    render();
     try { localStorage.setItem('portfolio-sound', enabled ? 'on' : 'off'); } catch {}
     if (enabled) unlock();
     else stopEngraving();
     output?.gain.setTargetAtTime(enabled ? VOLUME : 0, context.currentTime, 0.015);
+  }
+  button.addEventListener('click', toggle);
+  // M 키로도 켜고 끔 (입력 중일 땐 무시)
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'm' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (e.target.closest?.('input, textarea, [contenteditable]')) return;
+    toggle();
   });
   for (const type of ['pointerup', 'keydown', 'click']) document.addEventListener(type, unlock, { capture: true });
   // 탭을 떠나면 소리를 멈춤

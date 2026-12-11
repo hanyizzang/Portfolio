@@ -10,7 +10,7 @@ const HOLD = 8; // 화음 하나의 길이(초)
 const FADE = 3.5; // 화음이 겹쳐 바뀌는 시간
 const PAD = 0.07; // 패드 음 하나의 크기
 const BELL = 0.14; // 종소리 크기
-const LEVEL = 1.3; // 배경음 전체 크기 (효과음과 같은 주 음량 0.35를 한 번 더 거침)
+const LEVEL = 1.0; // 배경음 전체 크기 (효과음과 같은 주 음량 0.35를 한 번 더 거침)
 
 export function startMusic(context, destination) {
   const bus = context.createGain();
