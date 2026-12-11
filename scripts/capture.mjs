@@ -46,7 +46,7 @@ for (const [device, viewport] of Object.entries(SIZES)) {
     }
     await shoot(name);
   }
-  await page.goto(`${base}work/soom-skincare/?debug`);
+  await page.goto(`${base}work/eon/?debug`);
   await shoot('case');
   await page.close();
 }

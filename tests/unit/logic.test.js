@@ -6,6 +6,7 @@ import { wrapToChords } from '../../src/logic/engraveLayout.js';
 import { roman, wheelFor, magnet, wheelProgress, scrollForIndex, itemAt } from '../../src/logic/wheel.js';
 import { parseRoute, workPath } from '../../src/logic/router.js';
 import { works, validateWorks, nextWork } from '../../src/data/works.js';
+import { eventRow } from '../../src/logic/events.js';
 
 describe('clock', () => {
   it('시간대를 적용한 하루의 초', () => {
@@ -162,5 +163,14 @@ describe('engraveLayout', () => {
   });
   it('줄보다 긴 단어는 글자 단위로 나눔', () => {
     expect(wrapToChords('abcdefgh', measure, () => 30)).toEqual(['abc', 'def', 'gh']);
+  });
+});
+
+describe('eventRow', () => {
+  it('keeps only the referrer origin and rejects unknown types', () => {
+    expect(eventRow('view_work', { slug: works[0].slug, referrer: 'https://www.behance.net/gallery/1?x=y' }))
+      .toEqual({ type: 'view_work', work_slug: works[0].slug, label: null, referrer: 'https://www.behance.net' });
+    expect(eventRow('copy_email', { referrer: 'not a url' }).referrer).toBe(null);
+    expect(eventRow('hack')).toBe(null);
   });
 });

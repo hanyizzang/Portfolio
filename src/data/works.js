@@ -1,5 +1,8 @@
+// 커버는 Supabase Storage 공개 버킷(covers)에서 받음. 올리기: scripts/upload-covers.mjs
+// Vite 번들에서는 import.meta.env, prerender(Node)에서는 process.env를 읽음.
+const SUPABASE_URL = (import.meta.env ?? process.env).VITE_SUPABASE_URL;
 const cover = (slug, height, alt) => ({
-  src: `project-art/${slug}-cover.webp`,
+  src: `${SUPABASE_URL}/storage/v1/object/public/covers/${slug}-cover.webp`,
   w: 880,
   h: height,
   alt,

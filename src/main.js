@@ -20,6 +20,7 @@ import { mountDial } from './ui/dial.js';
 import { mountWheel } from './ui/wheel.js';
 import { mountProjectMotion } from './ui/project-motion.js';
 import { mountSound } from './ui/sound.js';
+import { track } from './ui/track.js';
 
 const BASE = import.meta.env.BASE_URL;
 const html = document.documentElement;
@@ -342,6 +343,7 @@ function showCase(route) {
   placeIdle();
   scrollTo(0, true);
   clearProjectMotion = work ? mountProjectMotion(caseEl) : null;
+  if (work) track('view_work', { slug: work.slug });
 }
 
 function apply(route, opts) {
@@ -477,6 +479,7 @@ window.addEventListener('popstate', () => {
 const toast = $('#toast');
 let toastTimer = 0;
 $('[data-copy]').addEventListener('click', async () => {
+  track('copy_email');
   try {
     await navigator.clipboard.writeText(profile.email);
     toast.textContent = '주소를 복사했습니다';
@@ -486,6 +489,12 @@ $('[data-copy]').addEventListener('click', async () => {
   toast.classList.add('is-on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('is-on'), 1800);
+});
+
+// 연락처의 외부 링크(Email, Behance 등) 클릭
+$('.contact-links').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (a) track('open_link', { label: a.textContent.trim() });
 });
 
 // ── 상단 바: 지금 보고 있는 섹션 표시 ──
