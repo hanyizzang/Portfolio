@@ -18,8 +18,11 @@ import sys
 import bpy
 import numpy as np
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
-    globals().get("__file__", r"C:/Users/qqq73/OneDrive/Desktop/포트폴리오/scripts/blender/ref_bezel.py")))))
+# 저장소 위치는 이 파일 경로에서 구함. Blender 안에서 exec로 돌릴 때는 __file__을 넘겨야 함:
+#   p = r"<repo>/scripts/blender/ref_bezel.py"; exec(open(p, encoding="utf-8").read(), {"__file__": p})
+if "__file__" not in globals():
+    raise RuntimeError('exec(open(p, encoding="utf-8").read(), {"__file__": p}) 형태로 실행하세요')
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(REPO, "assets-src", "watch", "reference-open.webp")
 OUT = os.path.join(REPO, "assets-src", "ornament")
 
