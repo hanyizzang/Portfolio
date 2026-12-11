@@ -159,7 +159,16 @@ async function bootWatch() {
   });
   titleSize.observe(overEl);
   let headlineReady = false;
+  // 뚜껑 소리: 처음 열림은 용두 소리가 맡고, 이후 연락처 끝에서 닫히고 다시 열릴 때만 냄
+  let lidState = 'start'; // 'start' | 'open' | 'closed'
   stage.onFrame(() => {
+    if (director.lid > 0.8 && lidState !== 'open') {
+      if (lidState === 'closed') sound.lidOpen();
+      lidState = 'open';
+    } else if (director.lid < 0.2 && lidState === 'open') {
+      lidState = 'closed';
+      sound.lidClose();
+    }
     if (!headlineReady && entered && director.lid >= 0.72) {
       headlineReady = true;
       heroEl.classList.add('is-revealed');

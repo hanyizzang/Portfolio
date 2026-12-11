@@ -1,5 +1,8 @@
+import { SYNTHS } from '../logic/synth.js';
+
 const SILENCE = 0.0001;
 const VOLUME = 0.35;
+const AMBIENT = 0.09; // 바탕 째깍 크기 (다른 소리보다 한참 작게)
 
 export function mountSound(button) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
@@ -8,6 +11,8 @@ export function mountSound(button) {
   let output;
   let noiseBuffer;
   let engraving;
+  let ambient;
+  const buffers = {};
   let lastTick = -Infinity;
   let enabled = true;
 
@@ -25,7 +30,13 @@ export function mountSound(button) {
         noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
         const samples = noiseBuffer.getChannelData(0);
         for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+        for (const [name, gen] of Object.entries(SYNTHS)) {
+          const data = gen(context.sampleRate);
+          buffers[name] = context.createBuffer(1, data.length, context.sampleRate);
+          buffers[name].copyToChannel(data, 0);
+        }
       }
+      startAmbient();
       if (context.state !== 'running') return context.resume().catch(() => {});
     } catch {}
   }
@@ -53,15 +64,25 @@ export function mountSound(button) {
     const gain = envelope(filter, at, duration, peak, attack, release);
     source.start(at);
     source.stop(at + duration);
+  }
+
+  // 미리 합성해 둔 버퍼 재생. loop면 { source, gain }을 돌려줌
+  function play(name, at, volume, loop = false) {
+    const source = context.createBufferSource();
+    source.buffer = buffers[name];
+    source.loop = loop;
+    const gain = context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(output);
+    source.start(at);
     return { source, gain };
   }
 
-  function chime(at, frequency, peak, duration) {
-    const tone = context.createOscillator();
-    tone.frequency.value = frequency;
-    envelope(tone, at, duration, peak, 0.002);
-    tone.start(at);
-    tone.stop(at + duration);
+  // 시계가 살아 있는 소리: 첫 손짓 뒤로 페이지 내내 아주 작게 째깍임
+  function startAmbient() {
+    if (ambient) return;
+    ambient = play('ambient', context.currentTime + 0.6, 0, true);
+    ambient.gain.gain.setTargetAtTime(AMBIENT, context.currentTime + 0.6, 0.8);
   }
 
   const ready = () => enabled && context?.state === 'running' && !document.hidden;
@@ -85,31 +106,47 @@ export function mountSound(button) {
     output?.gain.setTargetAtTime(enabled ? VOLUME : 0, context.currentTime, 0.015);
   });
   for (const type of ['pointerup', 'keydown', 'click']) document.addEventListener(type, unlock, { capture: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stopEngraving(); });
+  // 탭을 떠나면 바탕 소리까지 멈춤
+  document.addEventListener('visibilitychange', () => {
+    if (!context) return;
+    if (document.hidden) { stopEngraving(); context.suspend().catch(() => {}); } else if (enabled) context.resume().catch(() => {});
+  });
 
   return {
+    // 용두를 눌러 뚜껑이 튀어 열림: 딸깍 두 번 → 스프링 울림
     async lid() {
       await unlock();
       if (!ready()) return;
       const t = context.currentTime + 0.01;
-      noise(t, 0.085, 0.22, 0.003, 2700, 1400);
-      noise(t + 0.09, 0.3, 0.16, 0.038, 1850, 750);
-      chime(t + 0.14, 1180, 0.048, 0.23);
-      chime(t + 0.14, 2030, 0.026, 0.14);
+      play('crown', t, 0.8);
+      play('lidOpen', t + 0.1, 0.85);
+    },
+    // 끝에서 다시 열릴 때는 용두 소리 없이
+    lidOpen() {
+      if (ready()) play('lidOpen', context.currentTime, 0.6);
+    },
+    lidClose() {
+      if (ready()) play('lidClose', context.currentTime, 0.8);
     },
     tick() {
       if (!ready()) return;
       const t = context.currentTime;
-      if (t - lastTick < 0.075) return;
+      if (t - lastTick < 0.12) return;
       lastTick = t;
-      noise(t, 0.052, 0.15, 0.002, 3200, 1650);
-      chime(t, 1450, 0.025, 0.042);
+      play('handTick', t, 0.5);
     },
+    // 사각사각: 조각칼 긁는 소리를 duration 동안 반복, 끝에서 서서히 사라짐
     engrave(duration) {
       if (!ready() || duration <= 0) return;
       stopEngraving();
-      engraving = noise(context.currentTime, duration, 0.06, 0.11, 2600, 1850, 1.7, 0.35);
-      const { source } = engraving;
+      const t = context.currentTime;
+      engraving = play('engrave', t, SILENCE, true);
+      const { source, gain } = engraving;
+      gain.gain.setValueAtTime(SILENCE, t);
+      gain.gain.exponentialRampToValueAtTime(0.9, t + 0.15);
+      gain.gain.setValueAtTime(0.9, t + Math.max(0.15, duration - 0.4));
+      gain.gain.exponentialRampToValueAtTime(SILENCE, t + duration);
+      source.stop(t + duration + 0.02);
       source.onended = () => { if (engraving?.source === source) engraving = null; };
     },
     stopEngraving,

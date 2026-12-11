@@ -15,7 +15,6 @@ export function mountWheel(section, works, { scrollTo, onTick }) {
   const o = {};
   let geo = null;
   let active = -1;
-  let detent = 0;
 
   function measure() {
     const vw = document.documentElement.clientWidth;
@@ -55,9 +54,6 @@ export function mountWheel(section, works, { scrollTo, onTick }) {
     const { W, cx, cy, R } = geo;
     const progress = wheelProgress(y, geo, n);
     const p = magnet(progress);
-    const nextDetent = Math.round(progress * 6);
-    if (!force && nextDetent !== detent && y >= geo.top && y <= geo.bottom - geo.vh) onTick();
-    detent = nextDetent;
     ring.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) rotate(${(W.base - p * W.step).toFixed(2)}deg)`;
     items.forEach((el, i) => {
       itemAt(i, p, W, o);
@@ -71,7 +67,11 @@ export function mountWheel(section, works, { scrollTo, onTick }) {
     const off = Math.min(1, Math.abs(p - Math.round(p)) * 4);
     stage.style.setProperty('--po', (0.1 + 0.9 * (1 - off) ** 2).toFixed(3));
     const a = Math.round(p);
-    if (a !== active) setActive(a);
+    if (a !== active) {
+      // 다음 작업으로 넘어갈 때 한 번만 딸깍
+      if (!force && active >= 0 && y >= geo.top && y <= geo.bottom - geo.vh) onTick();
+      setActive(a);
+    }
     section.classList.toggle('is-pinned', y >= geo.top - 2 && y <= geo.bottom - geo.vh + 2);
   }
 
