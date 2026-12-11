@@ -3,7 +3,7 @@ import { posesFor } from '../logic/poses.js';
 import { wheelFor, toPx, magnet, wheelProgress, scrollForIndex, itemAt, roman } from '../logic/wheel.js';
 import { wheelRingSvg } from './dial.js';
 
-export function mountWheel(section, works, { scrollTo }) {
+export function mountWheel(section, works, { scrollTo, onTick }) {
   const stage = section.querySelector('.works-stage');
   const items = [...section.querySelectorAll('[data-wheel-item]')];
   const links = items.map((el) => el.querySelector('a'));
@@ -15,6 +15,7 @@ export function mountWheel(section, works, { scrollTo }) {
   const o = {};
   let geo = null;
   let active = -1;
+  let detent = 0;
 
   function measure() {
     const vw = document.documentElement.clientWidth;
@@ -52,7 +53,11 @@ export function mountWheel(section, works, { scrollTo }) {
     const y = window.scrollY;
     if (!force && (y < geo.top - geo.vh || y > geo.bottom)) return;
     const { W, cx, cy, R } = geo;
-    const p = magnet(wheelProgress(y, geo, n));
+    const progress = wheelProgress(y, geo, n);
+    const p = magnet(progress);
+    const nextDetent = Math.round(progress * 6);
+    if (!force && nextDetent !== detent && y >= geo.top && y <= geo.bottom - geo.vh) onTick();
+    detent = nextDetent;
     ring.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) rotate(${(W.base - p * W.step).toFixed(2)}deg)`;
     items.forEach((el, i) => {
       itemAt(i, p, W, o);
