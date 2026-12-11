@@ -14,6 +14,7 @@ export function mountSound(button) {
   let ambient;
   const buffers = {};
   let lastTick = -Infinity;
+  let lastRatchet = -Infinity;
   let enabled = true;
 
   try { enabled = localStorage.getItem('portfolio-sound') !== 'off'; } catch {}
@@ -134,6 +135,14 @@ export function mountSound(button) {
       if (t - lastTick < 0.12) return;
       lastTick = t;
       play('handTick', t, 0.5);
+    },
+    // 다이얼이 도는 동안 톱니마다 딸깍 (빨라도 초당 25번 이하, 매번 음높이를 살짝 흔들어 자연스럽게)
+    ratchet() {
+      if (!ready()) return;
+      const t = context.currentTime;
+      if (t - lastRatchet < 0.04) return;
+      lastRatchet = t;
+      play('ratchet', t, 0.3).source.playbackRate.value = 0.92 + Math.random() * 0.16;
     },
     // 사각사각: 조각칼 긁는 소리를 duration 동안 반복, 끝에서 서서히 사라짐
     engrave(duration) {

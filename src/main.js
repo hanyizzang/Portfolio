@@ -282,7 +282,7 @@ function measure() {
 $('[data-restart]').addEventListener('click', () => scrollTo(0));
 
 // ── 작업 휠 ──
-const wheel = mountWheel($('#works'), works, { scrollTo, onTick: sound.tick });
+const wheel = mountWheel($('#works'), works, { scrollTo, onTick: sound.tick, onDetent: sound.ratchet });
 
 function onScroll() {
   if (view !== 'home') return;

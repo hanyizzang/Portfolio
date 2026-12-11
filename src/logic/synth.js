@@ -94,6 +94,14 @@ export const SYNTHS = {
     thump(o, sr, 0, 260, 0.014, 0.5);
     return normalize(o, 0.6);
   },
+  // 다이얼 톱니 한 칸: 아주 짧고 가벼운 딸깍. 빠르게 이어지면 다라라락
+  ratchet(sr) {
+    const o = buf(sr, 0.04);
+    click(o, sr, 0, 0.0007, 1, 40, 0.85);
+    ping(o, sr, 0, [[3100, 0.004, 0.4], [5200, 0.0025, 0.25]], 0.5);
+    thump(o, sr, 0, 520, 0.005, 0.25);
+    return normalize(o, 0.5);
+  },
   // Two seconds of graver scratches: band-limited noise in short strokes.
   engrave(sr) {
     const o = buf(sr, 2);

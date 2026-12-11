@@ -3,7 +3,7 @@ import { posesFor } from '../logic/poses.js';
 import { wheelFor, toPx, magnet, wheelProgress, scrollForIndex, itemAt, roman } from '../logic/wheel.js';
 import { wheelRingSvg } from './dial.js';
 
-export function mountWheel(section, works, { scrollTo, onTick }) {
+export function mountWheel(section, works, { scrollTo, onTick, onDetent }) {
   const stage = section.querySelector('.works-stage');
   const items = [...section.querySelectorAll('[data-wheel-item]')];
   const links = items.map((el) => el.querySelector('a'));
@@ -15,6 +15,7 @@ export function mountWheel(section, works, { scrollTo, onTick }) {
   const o = {};
   let geo = null;
   let active = -1;
+  let detent = 0;
 
   function measure() {
     const vw = document.documentElement.clientWidth;
@@ -54,6 +55,11 @@ export function mountWheel(section, works, { scrollTo, onTick }) {
     const { W, cx, cy, R } = geo;
     const progress = wheelProgress(y, geo, n);
     const p = magnet(progress);
+    const pinned = y >= geo.top && y <= geo.bottom - geo.vh;
+    // 작업 하나 사이에 톱니 10칸: 돌리는 동안 다라라락
+    const nextDetent = Math.round(p * 10);
+    if (!force && nextDetent !== detent && pinned) onDetent();
+    detent = nextDetent;
     ring.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) rotate(${(W.base - p * W.step).toFixed(2)}deg)`;
     items.forEach((el, i) => {
       itemAt(i, p, W, o);
@@ -69,7 +75,7 @@ export function mountWheel(section, works, { scrollTo, onTick }) {
     const a = Math.round(p);
     if (a !== active) {
       // 다음 작업으로 넘어갈 때 한 번만 딸깍
-      if (!force && active >= 0 && y >= geo.top && y <= geo.bottom - geo.vh) onTick();
+      if (!force && active >= 0 && pinned) onTick();
       setActive(a);
     }
     section.classList.toggle('is-pinned', y >= geo.top - 2 && y <= geo.bottom - geo.vh + 2);
