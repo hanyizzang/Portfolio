@@ -5,7 +5,7 @@ and lid band use the earlier model's acanthus (user, 2026-12-10).
 Run headless:
     blender -b --factory-startup --python scripts/blender/build_watch.py -- --export
 or inside Blender (via Blender MCP):
-    exec(open(r"<repo>/scripts/blender/build_watch.py", encoding="utf-8").read())
+    p = r"<repo>/scripts/blender/build_watch.py"; exec(open(p, encoding="utf-8").read(), {"__file__": p})
 
 Units are metres. The dial faces -Y (Blender Front view), 12 o'clock is +Z.
 Every part is parented to the `PendulumPivot` empty at the top end of the chain.
@@ -21,8 +21,11 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 # ---------------------------------------------------------------- constants
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
-    globals().get("__file__", r"C:/Users/qqq73/OneDrive/Desktop/포트폴리오/scripts/blender/build_watch.py")))))
+# 저장소 위치는 이 파일 경로에서 구함. Blender 안에서 exec로 돌릴 때는 __file__을 넘겨야 함:
+#   p = r"<repo>/scripts/blender/build_watch.py"; exec(open(p, encoding="utf-8").read(), {"__file__": p})
+if "__file__" not in globals():
+    raise RuntimeError('exec(open(p, encoding="utf-8").read(), {"__file__": p}) 형태로 실행하세요')
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT_DIR = os.path.join(REPO, "assets-src", "watch")
 ORN_DIR = os.path.join(REPO, "assets-src", "ornament")
 DIAL_TEX_SIZE = 4096
