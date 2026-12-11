@@ -6,7 +6,6 @@ import { wrapToChords } from '../../src/logic/engraveLayout.js';
 import { roman, wheelFor, magnet, wheelProgress, scrollForIndex, itemAt } from '../../src/logic/wheel.js';
 import { parseRoute, workPath } from '../../src/logic/router.js';
 import { works, validateWorks, nextWork } from '../../src/data/works.js';
-import { profile } from '../../src/data/profile.js';
 
 describe('clock', () => {
   it('시간대를 적용한 하루의 초', () => {
@@ -152,12 +151,6 @@ describe('data', () => {
   });
   it('마지막 작업의 다음은 첫 작업', () => {
     expect(nextWork(works.at(-1).slug)).toBe(works[0]);
-  });
-  it('열두 시간 프로세스가 0시에서 12시까지 빈틈없이 이어짐', () => {
-    const p = profile.about.process;
-    expect(p[0].from).toBe(0);
-    expect(p.at(-1).to).toBe(12);
-    for (let i = 1; i < p.length; i++) expect(p[i].from).toBe(p[i - 1].to);
   });
 });
 

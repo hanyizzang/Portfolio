@@ -16,7 +16,7 @@ import { posesFor, clamp01, contactPhase } from './logic/poses.js';
 import { renderNav, renderHome, renderCase, renderLost } from './ui/render.js';
 import { mountDial } from './ui/dial.js';
 import { mountWheel } from './ui/wheel.js';
-import { mountCursor } from './ui/cursor.js';
+import { mountProjectMotion } from './ui/project-motion.js';
 
 const BASE = import.meta.env.BASE_URL;
 const html = document.documentElement;
@@ -29,6 +29,9 @@ const errors = validateWorks(works);
 if (errors.length) console.error('[works]', errors);
 
 history.scrollRestoration = 'manual';
+// Keep the cursor on the page when selected text, links, or images are dragged.
+document.addEventListener('dragstart', (event) => event.preventDefault());
+
 const slugs = works.map((w) => w.slug);
 const homeEl = $('#home');
 const caseEl = $('#case');
@@ -53,47 +56,42 @@ const dial = mountDial(dialEl);
 const heroEl = $('#hero');
 const loadEl = $('#hero-load');
 const loadText = $('[data-load-text]', loadEl);
+const loadMarks = $$('.load-marks path', loadEl);
+const loadHand = $('.load-hand', loadEl);
+const fallbackTime = $('[data-fallback-time]', heroEl);
 
 function placeIdle() {
   const { w, h } = viewport();
   const p = posesFor(w / h).hero;
-  // 불러오기 숫자와 진입 문구가 시계 자리를 기준으로 놓임
+  // 대체 시각과 진입 포커스가 시계 자리를 기준으로 놓임
   heroEl.style.setProperty('--wx', p.cx);
   heroEl.style.setProperty('--wy', p.cy);
   heroEl.style.setProperty('--wr', p.r);
 }
 
-// 불러오기 진행: 눈금이 0 → 60까지 채워짐
+// 불러오기 진행: 바늘과 눈금은 같은 진행률을 사용한다.
 const load = { v: 0 };
+const LOAD_SETUP_SHARE = 0.10;
+const LOAD_MODEL_END = 0.92;
 function showLoad() {
   dial.setProgress(load.v);
-  const n = Math.round(load.v * 60);
+  const n = Math.round(load.v * 100);
+  const filled = Math.floor(load.v * loadMarks.length);
+  loadHand.setAttribute('transform', `rotate(${(load.v * 360).toFixed(2)})`);
+  loadMarks.forEach((mark, i) => mark.classList.toggle('is-filled', i < filled));
   loadEl.setAttribute('aria-valuenow', n);
-  if (!html.classList.contains('no-watch')) loadText.textContent = String(n).padStart(2, '0');
+  loadText.textContent = String(n).padStart(2, '0');
 }
 function setLoad(p) {
   if (reducedMotion) { load.v = p; showLoad(); return Promise.resolve(); }
   return gsap.to(load, { v: p, duration: 0.6, ease: 'power2.out', overwrite: true, onUpdate: showLoad }).then();
 }
 
-// ── 지금 시각: 상단 바, 푸터, 연락처 문구. 시계 바늘과 같은 시간대. ──
-const clocks = $$('[data-clock]');
-const statusEl = $('[data-status]');
-let lastHm = '';
-function tick() {
+function updateFallbackTime() {
   const sec = secondsOfDay(Date.now(), profile.utcOffset);
-  const text = formatClock(sec);
-  for (const el of clocks) if (el.textContent !== text) el.textContent = text;
-  const hm = formatClock(sec, false);
-  if (hm === lastHm) return;
-  lastHm = hm;
-  const hour = sec / 3600;
-  const working = hour >= profile.workHours[0] && hour < profile.workHours[1];
-  statusEl.textContent = (working ? profile.contact.statusOn : profile.contact.statusOff).replace('{time}', hm);
-  if (html.classList.contains('no-watch')) loadText.textContent = hm;
+  const time = formatClock(sec, false);
+  if (fallbackTime.textContent !== time) fallbackTime.textContent = time;
 }
-tick();
-setInterval(tick, 250);
 
 // ── 시계 (WebGL은 홈이 처음 보일 때 불러옴) ──
 let watch = null; // { stage, director }
@@ -108,10 +106,11 @@ function ensureWatch() {
     console.warn('[watch] unavailable:', err.message);
     // 시계 없이: 눈금은 그대로 두고 시계 자리에 지금 시각을 보여 줌
     html.classList.add('no-watch');
+    gsap.killTweensOf(load);
     load.v = 1;
     showLoad();
-    lastHm = '';
-    tick();
+    updateFallbackTime();
+    setInterval(updateFallbackTime, 1000);
     enter();
   });
   return watchBoot;
@@ -119,6 +118,8 @@ function ensureWatch() {
 
 async function bootWatch() {
   if (!hasWebGL2()) throw new Error('WebGL2 not supported');
+  // 준비 모듈을 읽는 동안에도 같은 바늘과 눈금으로 진행을 표시한다.
+  if (html.classList.contains('is-gate') && !reducedMotion) setLoad(LOAD_SETUP_SHARE);
   const [{ createStage }, { loadWatch, createWatchRig }, { createDirector }, { createEngraving }] = await Promise.all([
     import('./three/stage.js'),
     import('./three/watch.js'),
@@ -126,7 +127,8 @@ async function bootWatch() {
     import('./three/engraving.js'),
   ]);
   const stage = createStage($('#stage'));
-  const root = await loadWatch(`${BASE}models/watch.glb`, stage.renderer, (p) => setLoad(p * 0.92));
+  const root = await loadWatch(`${BASE}models/watch.glb`, stage.renderer,
+    (p) => setLoad(LOAD_SETUP_SHARE + p * (LOAD_MODEL_END - LOAD_SETUP_SHARE)));
   const director = createDirector({
     stage,
     rig: createWatchRig(root),
@@ -143,18 +145,33 @@ async function bootWatch() {
   const rect = {};
   let hitKey = '';
   const overEl = $('[data-over]');
+  let titleLeft = 0;
+  let titleTop = 0;
+  const titleSize = new ResizeObserver(() => {
+    const box = overEl.getBoundingClientRect();
+    titleLeft = box.left;
+    titleTop = box.top + window.scrollY;
+  });
+  titleSize.observe(overEl);
+  let headlineReady = false;
   stage.onFrame(() => {
+    if (!headlineReady && entered && director.lid >= 0.72) {
+      headlineReady = true;
+      heroEl.classList.add('is-revealed');
+    }
     // HOME: 시계 원 안쪽에서는 밝은 문구를 지우고 비치는 검정 문구만 보이게
-    if (window.scrollY < window.innerHeight) {
+    const scrollY = window.scrollY;
+    if (scrollY < window.innerHeight) {
       const s = director.screen;
-      const box = overEl.getBoundingClientRect();
       // 밤 배경의 남빛이 시계 뒤를 따라다님
       document.body.style.setProperty('--gx', `${s.hx.toFixed(1)}px`);
       document.body.style.setProperty('--gy', `${s.hy.toFixed(1)}px`);
-      document.body.style.setProperty('--gr', `${(s.r * 1.7).toFixed(1)}px`);
-      heroEl.style.setProperty('--or', `${s.r.toFixed(1)}px`);
-      heroEl.style.setProperty('--ox', `${(s.hx - box.left).toFixed(1)}px`);
-      heroEl.style.setProperty('--oy', `${(s.hy - box.top).toFixed(1)}px`);
+      document.body.style.setProperty('--gr', `${(s.r * 1.37).toFixed(1)}px`);
+      if (headlineReady) {
+        heroEl.style.setProperty('--or', `${s.r.toFixed(1)}px`);
+        heroEl.style.setProperty('--ox', `${(s.hx - titleLeft).toFixed(1)}px`);
+        heroEl.style.setProperty('--oy', `${(s.hy - titleTop + scrollY).toFixed(1)}px`);
+      }
     }
     // 새겨진 이메일 위에 복사 버튼을 맞춰 둠
     if (phase !== 'back') return;
@@ -187,7 +204,10 @@ function enter() {
   entered = true;
   html.classList.remove('is-gate');
   lenis?.start();
-  if (!watch) return;
+  if (!watch) {
+    heroEl.classList.add('is-revealed');
+    return;
+  }
   const { director } = watch;
   const { intro } = director;
   director.setWaiting(false);
@@ -256,10 +276,15 @@ window.addEventListener('resize', remeasure);
 
 // ── 화면 전환 ──
 let view = null; // 'home' | 'case'
-let homeScroll = 0;
+let homeScroll = null;
 let busy = false;
+let pendingHistory = false;
+let projectTransition = null;
+let clearProjectMotion = null;
 
-function showHome({ section = null, restore = false } = {}) {
+function showHome({ section = null, restore = false, workIndex = null } = {}) {
+  clearProjectMotion?.();
+  clearProjectMotion = null;
   caseEl.hidden = true;
   caseEl.innerHTML = '';
   homeEl.hidden = false;
@@ -268,7 +293,8 @@ function showHome({ section = null, restore = false } = {}) {
   document.title = homeTitle;
   measure();
   const el = section && document.getElementById(section);
-  scrollTo(el ? el : restore ? homeScroll : 0, true);
+  if (workIndex === null) scrollTo(el ? el : restore ? (homeScroll ?? 0) : 0, true);
+  else wheel.goTo(workIndex, true);
   placeIdle();
   onScroll();
   ensureWatch().then(() => {
@@ -279,10 +305,11 @@ function showHome({ section = null, restore = false } = {}) {
 }
 
 function showCase(route) {
+  clearProjectMotion?.();
   if (view === 'home') homeScroll = window.scrollY;
   const work = route.name === 'work' ? workBySlug(route.slug) : null;
   const next = work && nextWork(work.slug);
-  caseEl.innerHTML = work ? renderCase(work, next, works.indexOf(work), works.indexOf(next)) : renderLost();
+  caseEl.innerHTML = work ? renderCase(work, next, works.indexOf(next)) : renderLost();
   homeEl.hidden = true;
   caseEl.hidden = false;
   html.classList.add('in-case');
@@ -292,6 +319,7 @@ function showCase(route) {
   dialEl.classList.remove('is-away');
   placeIdle();
   scrollTo(0, true);
+  clearProjectMotion = work ? mountProjectMotion(caseEl) : null;
 }
 
 function apply(route, opts) {
@@ -299,32 +327,83 @@ function apply(route, opts) {
   else showCase(route);
 }
 
-// 바늘이 한 바퀴 돌며 화면을 덮고(시계가 보이면 그 중심에서), 다시 한 바퀴 돌며 걷어냄
 function sweep(out) {
   curtain.classList.toggle('is-out', out);
   return gsap.fromTo(curtain, { '--a': '0deg' }, { '--a': '360deg', duration: 0.7, ease: 'power2.inOut' }).then();
 }
 
-async function go(route, { push = true, instant = false, ...opts } = {}) {
+async function fadeFromProject(route, opts) {
+  await gsap.to(curtain, { autoAlpha: 1, duration: 0.14, ease: 'power1.in' }).then();
+  apply(route, opts);
+  // 전환 덮개 뒤에서 새 위치의 시계를 먼저 그린다.
+  await new Promise(requestAnimationFrame);
+  await gsap.to(curtain, { autoAlpha: 0, duration: 0.22, ease: 'power2.out' }).then();
+}
+
+// 목록 커버와 상세의 대표 이미지에 같은 이름을 주어 한 장처럼 이어지게 한다.
+async function transitionProject(route, opts, source) {
+  const name = 'project-cover';
+  source.style.viewTransitionName = name;
+  let destination;
+  try {
+    projectTransition = document.startViewTransition(async () => {
+      apply(route, opts);
+      destination = route.name === 'work'
+        ? $('[data-project-hero]', caseEl)
+        : $('.wheel-link.is-active [data-project-cover]', homeEl);
+      if (!destination) return;
+      destination.style.viewTransitionName = name;
+      // 새 이미지가 늦게 오면 기존 이미지의 스냅숏으로 먼저 연결한다.
+      await Promise.race([
+        Promise.all($$('img', destination).map((image) => image.decode().catch(() => {}))),
+        new Promise((resolve) => setTimeout(resolve, 160)),
+      ]);
+    });
+    await projectTransition.finished;
+  } finally {
+    projectTransition = null;
+    source.style.removeProperty('view-transition-name');
+    destination?.style.removeProperty('view-transition-name');
+  }
+}
+
+async function go(route, { push = true, instant = false, cover = null, fade = false, ...opts } = {}) {
   if (busy) return;
   if (push) {
     const path = route.name === 'work' ? workPath(BASE, route.slug) : BASE;
     if (path !== location.pathname) history.pushState(null, '', path);
   }
   if (instant || reducedMotion || view === null) return apply(route, opts);
+  const projectRoute = route.name === 'work' || opts.workIndex != null;
+  if (projectRoute && (!cover || !document.startViewTransition)) return apply(route, opts);
   busy = true;
   lenis?.stop();
-  const s = view === 'home' && watch?.director.screen.visible ? watch.director.screen : null;
-  const { w, h } = viewport();
-  curtain.style.setProperty('--x', `${(s ? s.hx : w / 2).toFixed(0)}px`);
-  curtain.style.setProperty('--y', `${(s ? s.hy : h / 2).toFixed(0)}px`);
-  curtain.classList.add('is-on');
-  await sweep(false);
-  apply(route, opts);
-  lenis?.start();
-  await sweep(true);
-  curtain.classList.remove('is-on', 'is-out');
-  busy = false;
+  try {
+    if (projectRoute) {
+      await transitionProject(route, opts, cover);
+    } else if (fade) {
+      await fadeFromProject(route, opts);
+    } else {
+      const s = view === 'home' && watch?.director.screen.visible ? watch.director.screen : null;
+      const { w, h } = viewport();
+      curtain.style.setProperty('--x', `${(s ? s.hx : w / 2).toFixed(0)}px`);
+      curtain.style.setProperty('--y', `${(s ? s.hy : h / 2).toFixed(0)}px`);
+      curtain.classList.add('is-on');
+      await sweep(false);
+      apply(route, opts);
+      lenis?.start();
+      await sweep(true);
+    }
+  } finally {
+    lenis?.start();
+    if (fade) gsap.set(curtain, { clearProps: 'opacity,visibility' });
+    curtain.classList.remove('is-on', 'is-out');
+    busy = false;
+    if (pendingHistory) {
+      pendingHistory = false;
+      syncHistory(true);
+    }
+  }
 }
 
 document.addEventListener('click', (e) => {
@@ -336,23 +415,40 @@ document.addEventListener('click', (e) => {
     // 휠에서 옆 작업을 누르면 먼저 그 작업을 가운데로 돌림
     const i = a.dataset.index === undefined ? -1 : Number(a.dataset.index);
     if (i >= 0 && i !== wheel.active) wheel.goTo(i);
-    else go({ name: 'work', slug: a.dataset.work });
+    else {
+      const cover = $('[data-project-cover]', a)
+        ?? $('.wheel-link.is-active [data-project-cover]', homeEl);
+      go({ name: 'work', slug: a.dataset.work }, { cover });
+    }
   } else if (a.dataset.section) {
     e.preventDefault();
     const id = a.dataset.section;
     if (view === 'home') scrollTo(id === 'hero' ? 0 : document.getElementById(id));
-    else go({ name: 'home' }, { section: id });
+    else go({ name: 'home' }, { section: id, fade: !!$('[data-project-hero]', caseEl) });
   } else if (a.dataset.link === 'home') {
     e.preventDefault();
-    // '모든 작업'은 보던 자리로, 이름은 맨 위로
+    // '모든 작업'은 현재 작품 자리로, 이름은 맨 위로
     if (view === 'home') scrollTo(0);
-    else go({ name: 'home' }, { restore: a.classList.contains('case-back') });
+    else if (a.classList.contains('case-back')) {
+      const workIndex = works.findIndex((work) => work.slug === a.dataset.returnWork);
+      const hero = $('[data-project-hero]', caseEl);
+      const box = hero?.getBoundingClientRect();
+      const cover = box && box.bottom > 0 && box.top < window.innerHeight ? hero : null;
+      go({ name: 'home' }, { workIndex, cover });
+    } else go({ name: 'home' });
   }
 });
 
-window.addEventListener('popstate', () => {
+function syncHistory(instant = false) {
   const route = parseRoute(location.pathname, BASE, slugs);
-  go(route, { push: false, restore: route.name === 'home' });
+  go(route, { push: false, instant, restore: route.name === 'home' });
+}
+
+window.addEventListener('popstate', () => {
+  if (busy) {
+    pendingHistory = true;
+    projectTransition?.skipTransition();
+  } else syncHistory();
 });
 
 // ── 이메일 주소 복사 ──
@@ -380,8 +476,6 @@ const spy = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: '-45% 0px -45% 0px' });
 for (const id of ['hero', 'works', 'about', 'contact']) spy.observe(document.getElementById(id));
-
-mountCursor($('#cursor'));
 
 // ── 시작 ──
 const first = parseRoute(location.pathname, BASE, slugs);

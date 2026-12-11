@@ -76,7 +76,6 @@ export function mountWheel(section, works, { scrollTo }) {
     stage.style.setProperty('--pc', w.color);
     info.title.textContent = w.title;
     info.kind.textContent = w.kind;
-    info.year.textContent = w.year;
     info.link.href = links[a].href;
     info.link.dataset.work = w.slug;
     infoBox.classList.remove('is-in');
@@ -86,7 +85,7 @@ export function mountWheel(section, works, { scrollTo }) {
     links.forEach((l, i) => l.classList.toggle('is-active', i === a));
   }
 
-  const goTo = (i) => scrollTo(scrollForIndex(i, geo, n));
+  const goTo = (i, immediate = false) => scrollTo(scrollForIndex(i, geo, n), immediate);
   index.forEach((b, i) => b.addEventListener('click', () => goTo(i)));
   // 탭으로 옮겨 간 작업이 가운데로 오도록
   links.forEach((l, i) => l.addEventListener('focus', () => { if (i !== active && l.matches(':focus-visible')) goTo(i); }));

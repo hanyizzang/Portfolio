@@ -1,0 +1,15 @@
+/* 첫 화면부터 모든 요소에 같은 커서와 클릭 지점을 사용한다. */
+html, html *, html::before, html::after, html *::before, html *::after {
+  cursor: url('../assets/cursor/minute.png?inline') 1 1, none !important;
+}
+
+@media (any-pointer: fine) {
+  html, body, body * { scrollbar-width: none; }
+  /* 데스크톱에서 브라우저의 텍스트 선택 모드로 전환되지 않게 한다. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* 이미지와 링크를 끌 때 브라우저가 별도 포인터로 바꾸지 않게 한다. */
+  a[href], img { -webkit-user-drag: none; }
+}
