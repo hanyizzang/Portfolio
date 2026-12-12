@@ -3,6 +3,7 @@ import { startMusic } from './music.js';
 
 const SILENCE = 0.0001;
 const VOLUME = 0.35;
+const LID_GAIN = 1.5;
 
 export function mountSound(button) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
@@ -123,15 +124,15 @@ export function mountSound(button) {
       await unlock();
       if (!ready()) return;
       const t = context.currentTime + 0.01;
-      play('crown', t, 0.8);
-      play('lidOpen', t + 0.1, 0.85);
+      play('crown', t, 0.8 * LID_GAIN);
+      play('lidOpen', t + 0.1, 0.85 * LID_GAIN);
     },
     // 끝에서 다시 열릴 때는 용두 소리 없이
     lidOpen() {
-      if (ready()) play('lidOpen', context.currentTime, 0.6);
+      if (ready()) play('lidOpen', context.currentTime, 0.6 * LID_GAIN);
     },
     lidClose() {
-      if (ready()) play('lidClose', context.currentTime, 0.8);
+      if (ready()) play('lidClose', context.currentTime, 0.8 * LID_GAIN);
     },
     tick() {
       if (!ready()) return;

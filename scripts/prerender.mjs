@@ -10,7 +10,8 @@ const html = readFileSync('dist/index.html', 'utf8');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 function withMeta(src, { title, description, image }) {
-  const og = image ? `\n    <meta property="og:image" content="${esc(image)}" />` : '';
+  const imageUrl = /^https?:/.test(image) ? image : `${BASE}${image}`;
+  const og = image ? `\n    <meta property="og:image" content="${esc(imageUrl)}" />` : '';
   return src
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
     .replace(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${esc(description)}" />`)
