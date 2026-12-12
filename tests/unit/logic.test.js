@@ -7,6 +7,7 @@ import { roman, wheelFor, magnet, wheelProgress, scrollForIndex, itemAt } from '
 import { parseRoute, workPath } from '../../src/logic/router.js';
 import { works, validateWorks, nextWork } from '../../src/data/works.js';
 import { eventRow } from '../../src/logic/events.js';
+import { pullOffset } from '../../src/logic/pull.js';
 
 describe('clock', () => {
   it('시간대를 적용한 하루의 초', () => {
@@ -172,5 +173,16 @@ describe('eventRow', () => {
       .toEqual({ type: 'view_work', work_slug: works[0].slug, label: null, referrer: 'https://www.behance.net' });
     expect(eventRow('copy_email', { referrer: 'not a url' }).referrer).toBe(null);
     expect(eventRow('hack')).toBe(null);
+  });
+});
+
+describe('pull', () => {
+  const rect = { left: 100, top: 50, width: 80, height: 20 };
+  it('가운데에서는 움직이지 않음', () => {
+    expect(pullOffset(140, 60, rect, 24)).toEqual({ x: 0, y: 0 });
+  });
+  it('가장자리에서 세기의 절반만큼 끌려감', () => {
+    expect(pullOffset(180, 70, rect, 24)).toEqual({ x: 12, y: 12 });
+    expect(pullOffset(100, 50, rect, 24)).toEqual({ x: -12, y: -12 });
   });
 });

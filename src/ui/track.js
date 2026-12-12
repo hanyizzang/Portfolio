@@ -1,4 +1,4 @@
-// 이벤트를 Supabase REST로 보낸다. 배포 빌드에서만, 실패해도 화면에는 영향 없음.
+// 이벤트를 Supabase REST로 전송. 배포 빌드에서만, 실패해도 화면에는 영향 없음.
 // anon(publishable) 키는 공개 전제 키. RLS가 events에 insert만 허용함.
 import { eventRow } from '../logic/events.js';
 

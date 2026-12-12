@@ -1,6 +1,6 @@
 // 작업 커버를 Supabase Storage 공개 버킷 `covers`에 올린다 (같은 이름이면 덮어씀).
 // 실행: node --env-file=.env.local scripts/upload-covers.mjs <커버 폴더>
-// service 키는 이 스크립트에서만 읽고, 클라이언트 번들에는 넣지 않는다.
+// service 키는 이 스크립트에서만 사용, 클라이언트 번들에는 미포함
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 

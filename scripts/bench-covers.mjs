@@ -1,8 +1,8 @@
 // 커버 이미지 로딩 비교: 같은 출처(현재) vs Supabase Storage.
 // 실행: node scripts/bench-covers.mjs <이름=URL> [<이름=URL> ...] [--runs 10]
 //   예) node scripts/bench-covers.mjs local=http://localhost:4173/Portfolio/ storage=http://localhost:4174/Portfolio/
-// 매 회 브라우저를 새로 띄워 DNS·연결·HTTP 캐시가 모두 빈 상태(첫 방문)에서 잰다.
-// 같은 컨텍스트에서 다시 불러 재방문(캐시)도 잰다. 조건: 제한 없음, 모바일 4G 근사(RTT 150ms, 1.6Mbps).
+// 매 회 브라우저를 새로 띄워 DNS·연결·HTTP 캐시가 모두 빈 상태(첫 방문)에서 측정
+// 같은 컨텍스트에서 다시 불러 재방문(캐시)도 측정. 조건: 제한 없음, 모바일 4G 근사(RTT 150ms, 1.6Mbps).
 import { chromium } from '@playwright/test';
 
 const args = process.argv.slice(2);
