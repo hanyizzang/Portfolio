@@ -49,7 +49,8 @@ export function renderHome(profile, works) {
       </button>
     </section>
 
-    <section class="works" id="works" aria-label="Work" style="--n:${works.length}">
+    <section class="works" id="works" aria-labelledby="works-title" style="--n:${works.length}">
+      <h2 class="vh" id="works-title">Work</h2>
       <div class="works-stage">
         <div class="wheel" data-wheel>
           <div class="wheel-dial" aria-hidden="true"><div class="wheel-ring" data-wheel-ring></div></div>

@@ -18,6 +18,7 @@ import { CONTACT, posesFor, clamp01, contactPhase } from './logic/poses.js';
 import { renderNav, renderHome, renderCase, renderLost } from './ui/render.js';
 import { mountDial } from './ui/dial.js';
 import { mountWheel } from './ui/wheel.js';
+import { mountPull } from './ui/pull.js';
 import { mountProjectMotion } from './ui/project-motion.js';
 import { mountSound } from './ui/sound.js';
 import { track } from './ui/track.js';
@@ -39,6 +40,8 @@ document.addEventListener('dragstart', (event) => event.preventDefault());
 const slugs = works.map((w) => w.slug);
 const homeEl = $('#home');
 const caseEl = $('#case');
+// 건너뛰기 링크: 상세 화면에서는 숨은 #works 대신 본문(#case)으로
+const skipEl = $('.skip-link');
 const curtain = $('#curtain');
 const dialEl = $('#dial');
 const homeTitle = `${profile.nameEn} — ${profile.roleEn}`;
@@ -47,6 +50,7 @@ const viewport = () => ({ w: html.clientWidth, h: window.innerHeight });
 $('#nav').innerHTML = renderNav(profile);
 homeEl.innerHTML = renderHome(profile, works);
 const sound = mountSound($('[data-sound]'));
+mountPull($('[data-sound]'));
 
 // ── 부드러운 스크롤 ──
 const lenis = reducedMotion ? null : new Lenis({ autoRaf: true, lerp: 0.11 });
@@ -74,7 +78,7 @@ function placeIdle() {
   heroEl.style.setProperty('--wr', p.r);
 }
 
-// 불러오기 진행: 바늘과 눈금은 같은 진행률을 사용한다.
+// 불러오기 진행: 바늘과 눈금은 같은 진행률 사용
 const load = { v: 0 };
 const LOAD_SETUP_SHARE = 0.10;
 const LOAD_MODEL_END = 0.92;
@@ -123,7 +127,7 @@ function ensureWatch() {
 
 async function bootWatch() {
   if (!hasWebGL2()) throw new Error('WebGL2 not supported');
-  // 준비 모듈을 읽는 동안에도 같은 바늘과 눈금으로 진행을 표시한다.
+  // 준비 모듈을 읽는 동안에도 같은 바늘과 눈금으로 진행 표시
   if (html.classList.contains('is-gate') && !reducedMotion) setLoad(LOAD_SETUP_SHARE);
   const [{ createStage }, { loadWatch, createWatchRig }, { createDirector }, { createEngraving }] = await Promise.all([
     import('./three/stage.js'),
@@ -263,7 +267,7 @@ function syncReveal() {
 function updateContact() {
   const height = window.innerHeight;
   let y = window.scrollY;
-  // 각인이 끝날 때까지 시계가 뒷면 자세에 머무는 마지막 위치에 멈춘다.
+  // 각인이 끝날 때까지 시계가 뒷면 자세에 머무는 마지막 위치에서 정지
   const holdAt = Math.floor(contactTop + height * CONTACT.hold);
   if (y > holdAt && reveal.v < 1 && !reducedMotion && !html.classList.contains('no-watch')) {
     scrollTo(holdAt, true);
@@ -298,7 +302,11 @@ function remeasure() {
   measureTimer = setTimeout(() => {
     placeIdle();
     if (view !== 'home') return;
+    // 작업 휠을 보던 중이면 크기가 바뀐 뒤에도 같은 작업에 머무름
+    const inWorks = $('#works').classList.contains('is-pinned');
+    const keep = wheel.active;
     measure();
+    if (inWorks && keep >= 0) wheel.goTo(keep, true);
     onScroll();
     watch?.director.measure();
   }, 120);
@@ -321,6 +329,8 @@ function showHome({ section = null, restore = false, workIndex = null } = {}) {
   caseEl.innerHTML = '';
   homeEl.hidden = false;
   html.classList.remove('in-case');
+  skipEl.href = '#works';
+  skipEl.textContent = '작업 목록으로 건너뛰기';
   view = 'home';
   document.title = homeTitle;
   measure();
@@ -345,6 +355,8 @@ function showCase(route) {
   homeEl.hidden = true;
   caseEl.hidden = false;
   html.classList.add('in-case');
+  skipEl.href = '#case';
+  skipEl.textContent = '본문으로 건너뛰기';
   view = 'case';
   document.title = work ? `${work.title} — ${profile.nameEn}` : `404 — ${profile.nameEn}`;
   watch?.stage.pause();
@@ -368,12 +380,12 @@ function sweep(out) {
 async function fadeFromProject(route, opts) {
   await gsap.to(curtain, { autoAlpha: 1, duration: 0.14, ease: 'power1.in' }).then();
   apply(route, opts);
-  // 전환 덮개 뒤에서 새 위치의 시계를 먼저 그린다.
+  // 전환 덮개 뒤에서 새 위치의 시계 먼저 렌더링
   await new Promise(requestAnimationFrame);
   await gsap.to(curtain, { autoAlpha: 0, duration: 0.22, ease: 'power2.out' }).then();
 }
 
-// 목록 커버와 상세의 대표 이미지에 같은 이름을 주어 한 장처럼 이어지게 한다.
+// 목록 커버와 상세의 대표 이미지에 같은 이름을 주어 한 장처럼 연결
 async function transitionProject(route, opts, source) {
   const name = 'project-cover';
   source.style.viewTransitionName = name;
@@ -386,7 +398,7 @@ async function transitionProject(route, opts, source) {
         : $('.wheel-link.is-active [data-project-cover]', homeEl);
       if (!destination) return;
       destination.style.viewTransitionName = name;
-      // 새 이미지가 늦게 오면 기존 이미지의 스냅숏으로 먼저 연결한다.
+      // 새 이미지가 늦게 오면 기존 이미지의 스냅숏으로 먼저 연결
       await Promise.race([
         Promise.all($$('img', destination).map((image) => image.decode().catch(() => {}))),
         new Promise((resolve) => setTimeout(resolve, 160)),
