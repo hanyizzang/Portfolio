@@ -1,4 +1,4 @@
-/* Figma의 1920px 작업 프레임을 뷰포트 너비에 맞춰 비례 축소한다. */
+/* Figma의 1920px 작업 프레임을 뷰포트 너비에 맞춰 비례 축소 */
 ::view-transition-group(root),
 ::view-transition-group(project-cover) {
   animation-duration: 560ms;
@@ -128,7 +128,7 @@
 .case-next-title {
   margin-top: 0.15em;
   font-family: 'Pretendard Variable', sans-serif;
-  /* 상세 상단 제목은 1920px 프레임에서 50px이다. */
+  /* 상세 상단 제목: 1920px 프레임 기준 50px */
   font-size: clamp(1rem, calc(50 * 100vw / 1920), 50px);
   font-weight: 600;
   line-height: 1.15;

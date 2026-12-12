@@ -1,6 +1,6 @@
 // `vite build` 뒤에 실행: 작업마다 정적 HTML을 하나씩 만들어(제목, 설명, OG) 공유 링크와 크롤러가
-// 실제 메타데이터를 보게 하고, 404.html을 만든다 (GitHub Pages는 없는 경로에 404.html을 내보내고,
-// 앱의 라우터가 그 주소를 다시 해석한다).
+// 실제 메타데이터를 보도록 처리, 404.html 생성 (GitHub Pages는 없는 경로에 404.html을 응답,
+// 앱의 라우터가 그 주소를 다시 해석).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { works } from '../src/data/works.js';
 import { profile } from '../src/data/profile.js';

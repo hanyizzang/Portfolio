@@ -1,4 +1,4 @@
-// 확인용 캡처: 시계가 준비된 뒤 화면별로 찍는다. 개발 서버가 떠 있어야 함.
+// 확인용 캡처: 시계가 준비된 뒤 화면별 캡처. 개발 서버 실행 필요.
 //   node scripts/capture.mjs [기준 URL] [이름 접두어]
 //   예: node scripts/capture.mjs http://localhost:5173/Portfolio/ 2026-12-11_v3
 // 결과는 captures/<접두어>-<화면>-<desktop|mobile>.png (gitignore됨)

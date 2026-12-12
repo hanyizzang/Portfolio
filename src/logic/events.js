@@ -1,4 +1,4 @@
-// 방문자 이벤트 한 건을 Supabase `events` 테이블 행으로 만든다. 모르는 종류는 null.
+// 방문자 이벤트 한 건을 Supabase `events` 테이블 행으로 변환. 모르는 종류는 null.
 export const EVENT_TYPES = ['view_work', 'copy_email', 'open_link'];
 
 export function eventRow(type, { slug = null, label = null, referrer = '' } = {}) {
